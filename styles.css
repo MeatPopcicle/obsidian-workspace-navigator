@@ -145,9 +145,9 @@ settings:
 .wn-status {
 	display: flex;
 	align-items: center;
-	gap: 4px;
+	gap: var(--size-4-1);
 	cursor: pointer;
-	padding: 0 8px;
+	padding: 0 var(--size-4-2);
 	transition: background-color 0.2s;
 }
 
@@ -216,6 +216,19 @@ settings:
 	--wn-row-check-right: calc(var(--wn-row-edit-right) + var(--wn-row-btn-size) + var(--size-4-1));  /* 56px: checkmark sits one button-width + 4px left of the edit button */
 	--wn-row-reserve-right: calc(var(--wn-row-check-right) + var(--wn-row-btn-size) - 1px);           /* 75px row right padding; -1px matches the historical hand-tuned value */
 	--wn-row-inset-left: 38px;                                                          /* left padding reserving the drag-handle gutter (historical hand-tuned value) */
+
+	/* Sidebar tree geometry. Each indent and its guide-line x move together;
+	   the connector offsets below are calc()ed from these two pairs. */
+	--wn-tree-indent: 44px;         /* workspace rows under a group */
+	--wn-tree-guide-x: 28px;        /* vertical guide, centered under the group icon */
+	--wn-tree-file-indent: 52px;    /* file rows under a workspace */
+	--wn-tree-file-guide-x: 32px;   /* vertical guide, centered under the workspace icon */
+
+	/* Values that stay literal px throughout this sheet, by design: 1px guide
+	   lines and borders; 2px indicator/outline thicknesses; svg glyphs below
+	   the theme icon scale (12px, 10px); badge boxes tuned to their 10px
+	   labels; shadow geometry. Each site carries its own reason where it is
+	   not one of these. */
 }
 
 /* Group header interactive states */
@@ -230,34 +243,34 @@ settings:
 	position: relative;
 	display: flex;
 	align-items: center;
-	gap: 6px;
+	gap: var(--size-2-3);
 	padding: var(--wn-space-2) var(--wn-row-reserve-right) var(--wn-space-2) var(--wn-space-3);  /* right side reserves the edit + delete button overlay */
-	margin-top: 8px;
+	margin-top: var(--size-4-2);
 	font-weight: normal;
 	color: var(--text-muted);
 	background-color: var(--background-primary-alt);
 	border: 1px solid var(--background-modifier-border);
 	/* Expanded with workspaces: card top only, rows continue below */
-	border-radius: 6px 6px 0 0;
+	border-radius: var(--wn-radius-card) var(--wn-radius-card) 0 0;
 	border-bottom: none;
 }
 
 /* Collapsed, or expanded-but-empty: the header is the whole card */
 .wn-group-header-card.is-standalone {
-	border-radius: 6px;
+	border-radius: var(--wn-radius-card);
 	border-bottom: 1px solid var(--background-modifier-border);
 }
 
 .wn-group-header-card .wn-group-icon {
 	justify-content: center;
-	width: 24px;
+	width: var(--size-4-6);
 }
 
 .wn-group-header-card .wn-group-icon svg,
 .wn-group-header-card .wn-group-chevron svg,
 .wn-group-header-card .wn-group-edit-btn svg {
-	width: 16px;
-	height: 16px;
+	width: var(--icon-s);
+	height: var(--icon-s);
 }
 
 .wn-group-icon.is-default {
@@ -327,7 +340,7 @@ settings:
 	justify-content: center;
 	opacity: 0.3;
 	transition: opacity 0.15s;
-	margin-right: 4px;
+	margin-right: var(--size-4-1);
 }
 
 .wn-group-drag-handle:hover {
@@ -335,8 +348,8 @@ settings:
 }
 
 .wn-group-drag-handle svg {
-	width: 14px;
-	height: 14px;
+	width: var(--icon-xs);
+	height: var(--icon-xs);
 }
 
 .wn-group-icon {
@@ -382,7 +395,7 @@ settings:
 	fill: var(--text-muted);
 	color: var(--text-muted);
 	cursor: pointer;
-	padding: 2px;
+	padding: var(--wn-row-btn-pad);
 	transition: fill 0.15s, color 0.15s;
 }
 
@@ -507,7 +520,7 @@ settings:
 .wn-suggestion-item.in-group-last {
 	border-bottom: 1px solid var(--background-modifier-border);
 	border-radius: 0 0 6px 6px !important;  /* Rounded bottom corners only */
-	margin-bottom: 4px !important;
+	margin-bottom: var(--size-4-1) !important;
 }
 
 .wn-root.wn-switcher-modal .wn-suggestion-item.is-active {
@@ -551,8 +564,8 @@ settings:
 }
 
 .wn-drag-handle svg {
-	width: 14px;
-	height: 14px;
+	width: var(--icon-xs);
+	height: var(--icon-xs);
 }
 
 /* Drag ghost - follows cursor */
@@ -561,11 +574,11 @@ settings:
 	z-index: 10000;
 	display: flex;
 	align-items: center;
-	gap: 6px;
-	padding: 6px 12px;
+	gap: var(--size-2-3);
+	padding: var(--size-2-3) var(--size-4-3);
 	background: var(--background-primary);
 	border: 1px solid var(--interactive-accent);
-	border-radius: 4px;
+	border-radius: var(--radius-s);
 	box-shadow: 0 4px 12px var(--background-modifier-box-shadow);
 	font-size: var(--font-ui-small);
 	pointer-events: none;
@@ -579,8 +592,8 @@ settings:
 }
 
 .wn-drag-ghost-handle svg {
-	width: 14px;
-	height: 14px;
+	width: var(--icon-xs);
+	height: var(--icon-xs);
 }
 
 /* Drop indicator - border on target row (prefix keeps it above the boosted
@@ -633,8 +646,8 @@ settings:
 .wn-rename-input {
 	background: var(--background-modifier-form-field);
 	border: 1px solid var(--interactive-accent);
-	border-radius: 4px;
-	padding: 2px 6px;
+	border-radius: var(--wn-radius-s);
+	padding: var(--size-2-1) var(--size-2-3);
 	color: var(--text-normal);
 	font-size: inherit;
 	font-family: inherit;
@@ -689,21 +702,21 @@ settings:
 .wn-icon-grid {
 	display: grid;
 	grid-template-columns: repeat(8, 1fr);
-	gap: 4px;
-	max-height: 200px;
+	gap: var(--size-4-1);
+	max-height: 200px;  /* grid viewport height, hand-tuned to show 3 icon rows */
 	overflow-y: auto;
-	padding: 4px;
+	padding: var(--size-4-1);
 	border: 1px solid var(--background-modifier-border);
-	border-radius: 4px;
+	border-radius: var(--wn-radius-s);
 	margin-bottom: 1em;
 }
 
 .wn-icon-btn-grid {
 	font-size: 1.4em;
-	padding: 6px;
+	padding: var(--size-2-3);
 	border: none;
 	background: transparent;
-	border-radius: 4px;
+	border-radius: var(--wn-radius-s);
 	cursor: pointer;
 	transition: background-color 0.15s;
 }
@@ -725,7 +738,7 @@ settings:
 	margin-bottom: 1em;
 	padding: 0.75em 1em;
 	border: 1px solid var(--background-modifier-border);
-	border-radius: 8px;
+	border-radius: var(--wn-radius-m);
 	background: var(--background-secondary);
 	font-size: 1.4em;
 }
@@ -773,13 +786,13 @@ settings:
 .wn-style-card {
 	background: var(--background-secondary);
 	border: 1px solid var(--background-modifier-border);
-	border-radius: 8px;
-	padding: 12px 16px;
-	margin-bottom: 12px;
+	border-radius: var(--wn-radius-m);
+	padding: var(--size-4-3) var(--size-4-4);
+	margin-bottom: var(--size-4-3);
 }
 
 .wn-style-card:last-of-type {
-	margin-bottom: 16px;
+	margin-bottom: var(--size-4-4);
 }
 
 /* Card label/title */
@@ -789,13 +802,13 @@ settings:
 	text-transform: uppercase;
 	letter-spacing: 0.05em;
 	color: var(--text-muted);
-	margin-bottom: 8px;
+	margin-bottom: var(--size-4-2);
 }
 
 /* Settings inside cards - reduce padding and fix alignment */
 .wn-style-card .setting-item {
 	border: none;
-	padding: 4px 0;
+	padding: var(--size-4-1) 0;
 }
 
 .wn-style-card .setting-item:last-child {
@@ -804,13 +817,13 @@ settings:
 
 /* Make text inputs in General card stretch to fill available space */
 .wn-style-card .setting-item-info {
-	flex: 0 0 80px;
+	flex: 0 0 80px;  /* fixed label column so the General card inputs align */
 }
 
 .wn-style-card .setting-item-control {
 	flex: 1;
 	justify-content: flex-start;
-	gap: 8px;
+	gap: var(--size-4-2);
 }
 
 .wn-style-card .setting-item-control input[type="text"] {
@@ -827,8 +840,8 @@ settings:
 .wn-style-card .wn-icon-grid {
 	border: none;
 	padding: 0;
-	margin-bottom: 8px;
-	max-height: 160px;
+	margin-bottom: var(--size-4-2);
+	max-height: 160px;  /* tighter grid viewport inside cards, hand-tuned */
 }
 
 /* ─────────────────────────────────────────────────────────────────────────── */
@@ -839,26 +852,26 @@ settings:
 .wn-actions-top {
 	display: flex;
 	justify-content: flex-end;
-	padding: 4px 8px 2px;
+	padding: var(--size-4-1) var(--size-4-2) var(--size-2-1);
 }
 
 /* Bottom actions - positioned at bottom-right of results */
 .wn-actions-bottom {
 	display: flex;
 	justify-content: flex-end;
-	gap: 4px;
-	padding: 4px 8px 6px;
+	gap: var(--size-4-1);
+	padding: var(--size-4-1) var(--size-4-2) var(--size-2-3);
 }
 
 .wn-action-btn {
 	display: inline-flex;
 	align-items: center;
-	gap: 4px;
-	padding: 2px 6px;
+	gap: var(--size-4-1);
+	padding: var(--size-2-1) var(--size-2-3);
 	border: none;
-	border-radius: 4px;
+	border-radius: var(--wn-radius-s);
 	background: transparent;
-	font-size: 11px;
+	font-size: var(--font-ui-smaller);
 	cursor: pointer;
 	color: var(--text-faint);
 	transition: color 0.1s, background-color 0.1s;
@@ -877,8 +890,8 @@ settings:
 
 /* Expand/Collapse button - icon only, circular */
 .wn-action-btn.btn-expand-collapse {
-	width: 24px;
-	height: 24px;
+	width: var(--size-4-6);
+	height: var(--size-4-6);
 	padding: 0;
 	border-radius: 50%;
 	display: inline-flex;
@@ -887,8 +900,8 @@ settings:
 }
 
 .wn-action-btn.btn-expand-collapse svg {
-	width: 14px;
-	height: 14px;
+	width: var(--icon-xs);
+	height: var(--icon-xs);
 }
 
 .wn-action-btn.btn-expand-collapse:hover {
@@ -921,7 +934,7 @@ settings:
 	font-size: 3em;
 	padding: 0.3em 0.5em;
 	border: 1px solid var(--background-modifier-border);
-	border-radius: 8px;
+	border-radius: var(--wn-radius-m);
 	background: var(--background-secondary);
 }
 
@@ -929,21 +942,21 @@ settings:
 .wn-color-row {
 	display: flex;
 	align-items: center;
-	gap: 8px;
+	gap: var(--size-4-2);
 	margin-bottom: 1em;
 }
 
 .wn-color-swatches {
 	display: flex;
-	gap: 4px;
+	gap: var(--size-4-1);
 	flex-wrap: wrap;
 }
 
 .wn-color-swatch {
-	width: 24px;
-	height: 24px;
+	width: var(--size-4-6);
+	height: var(--size-4-6);
 	border: 2px solid var(--background-modifier-border);
-	border-radius: 4px;
+	border-radius: var(--wn-radius-s);
 	cursor: pointer;
 	padding: 0;
 	transition: transform 0.1s, border-color 0.1s;
@@ -959,10 +972,10 @@ settings:
 }
 
 .wn-color-input {
-	width: 32px;
-	height: 24px;
+	width: var(--size-4-8);
+	height: var(--size-4-6);
 	border: none;
-	border-radius: 4px;
+	border-radius: var(--wn-radius-s);
 	cursor: pointer;
 	padding: 0;
 }
@@ -998,8 +1011,8 @@ settings:
 }
 
 .wn-picker-has-file svg {
-	width: 16px;
-	height: 16px;
+	width: var(--icon-s);
+	height: var(--icon-s);
 }
 
 .wn-picker-disabled {
@@ -1012,7 +1025,7 @@ settings:
 	font-size: 0.8em;
 	background: var(--background-secondary);
 	padding: 0.1em 0.4em;
-	border-radius: 4px;
+	border-radius: var(--radius-s);
 }
 
 /* ─────────────────────────────────────────────────────────────────────────── */
@@ -1020,12 +1033,14 @@ settings:
 /* ─────────────────────────────────────────────────────────────────────────── */
 
 .wn-tab-indicator {
+	/* Badge in core tab-header DOM (no .wn-root above it): box, radius and
+	   font are tuned to the 10px count label and stay literal px. */
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
 	min-width: 14px;
 	height: 14px;
-	margin-right: 4px;
+	margin-right: var(--size-4-1);
 	padding: 0 2px;
 	font-size: 10px;
 	font-weight: bold;
@@ -1055,24 +1070,24 @@ settings:
 .wn-sidebar-header {
 	display: flex;
 	justify-content: flex-end;
-	padding: 6px 8px;
+	padding: var(--size-2-3) var(--size-4-2);
 	border-bottom: 1px solid var(--background-modifier-border);
 }
 
 .wn-sidebar-actions {
 	display: flex;
-	gap: 4px;
+	gap: var(--size-4-1);
 }
 
 .wn-sidebar-action-btn {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	width: 24px;
-	height: 24px;
+	width: var(--size-4-6);
+	height: var(--size-4-6);
 	padding: 0;
 	border: none;
-	border-radius: 4px;
+	border-radius: var(--wn-radius-s);
 	background: transparent;
 	color: var(--text-muted);
 	cursor: pointer;
@@ -1080,8 +1095,8 @@ settings:
 }
 
 .wn-sidebar-action-btn svg {
-	width: 14px;
-	height: 14px;
+	width: var(--icon-xs);
+	height: var(--icon-xs);
 }
 
 .wn-sidebar-action-btn:hover {
@@ -1093,23 +1108,23 @@ settings:
 .wn-sidebar-tree {
 	flex: 1;
 	overflow-y: auto;
-	padding: 4px 0;
+	padding: var(--size-4-1) 0;
 }
 
 /* Group container */
 .wn-sidebar-group {
-	margin-bottom: 2px;
+	margin-bottom: var(--size-2-1);
 }
 
 /* Group header */
 .wn-sidebar-group-header {
 	display: flex;
 	align-items: center;
-	gap: 4px;
-	padding: calc(4px * var(--wn-density, 1)) 8px;
+	gap: var(--size-4-1);
+	padding: calc(var(--size-4-1) * var(--wn-density, 1)) var(--size-4-2);
 	cursor: pointer;
 	border-radius: calc(var(--wn-radius, 4) * 1px);
-	margin: 0 4px;
+	margin: 0 var(--size-4-1);
 	transition: background-color 0.1s;
 }
 
@@ -1138,8 +1153,8 @@ settings:
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	width: 16px;
-	height: 16px;
+	width: var(--icon-s);
+	height: var(--icon-s);
 	color: var(--text-muted);
 	flex-shrink: 0;
 }
@@ -1154,14 +1169,14 @@ settings:
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	width: 16px;
-	height: 16px;
+	width: var(--icon-s);
+	height: var(--icon-s);
 	flex-shrink: 0;
 }
 
 .wn-sidebar-group-icon svg {
-	width: 14px;
-	height: 14px;
+	width: var(--icon-xs);
+	height: var(--icon-xs);
 }
 
 /* Group name */
@@ -1178,23 +1193,23 @@ settings:
 .wn-sidebar-count {
 	font-size: var(--font-ui-smaller);
 	color: var(--wn-count-color, var(--text-faint));
-	margin-left: 4px;
+	margin-left: var(--size-4-1);
 }
 
 /* Workspaces container - tree structure under groups */
 .wn-sidebar-workspaces {
 	position: relative;
-	padding-left: 44px;
-	margin-left: 8px;
+	padding-left: var(--wn-tree-indent);
+	margin-left: var(--size-4-2);
 }
 
 /* Vertical guide line for workspaces under groups - centered under group icon */
 .wn-sidebar-workspaces::before {
 	content: '';
 	position: absolute;
-	left: 28px;
+	left: var(--wn-tree-guide-x);
 	top: 0;
-	bottom: 8px;
+	bottom: var(--size-4-2);
 	width: 1px;
 	background: var(--wn-guide-color, var(--background-modifier-border));
 }
@@ -1204,9 +1219,9 @@ settings:
 	position: relative;
 	display: flex;
 	align-items: center;
-	gap: 6px;
-	padding: calc(4px * var(--wn-density, 1)) 8px;
-	margin: 0 4px;
+	gap: var(--size-2-3);
+	padding: calc(var(--size-4-1) * var(--wn-density, 1)) var(--size-4-2);
+	margin: 0 var(--size-4-1);
 	border-radius: calc(var(--wn-radius, 4) * 1px);
 	cursor: pointer;
 	transition: background-color 0.1s;
@@ -1216,9 +1231,9 @@ settings:
 .wn-sidebar-item::before {
 	content: '';
 	position: absolute;
-	left: -16px;
+	left: calc(var(--wn-tree-guide-x) - var(--wn-tree-indent));
 	top: 50%;
-	width: 14px;
+	width: 14px;  /* connector length, hand-tuned to stop short of the row */
 	height: 1px;
 	background: var(--wn-guide-color, var(--background-modifier-border));
 }
@@ -1243,7 +1258,7 @@ settings:
 	justify-content: center;
 	color: var(--wn-checkmark, var(--text-accent));
 	flex-shrink: 0;
-	margin-left: 4px;
+	margin-left: var(--size-4-1);
 }
 
 .wn-sidebar-active-check svg {
@@ -1285,14 +1300,14 @@ settings:
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	width: 16px;
-	height: 16px;
+	width: var(--icon-s);
+	height: var(--icon-s);
 	flex-shrink: 0;
 }
 
 .wn-sidebar-item-icon svg {
-	width: 14px;
-	height: 14px;
+	width: var(--icon-xs);
+	height: var(--icon-xs);
 }
 
 /* Workspace name */
@@ -1309,8 +1324,8 @@ settings:
 	flex: 1;
 	background: var(--background-modifier-form-field);
 	border: 1px solid var(--interactive-accent);
-	border-radius: 4px;
-	padding: 2px 6px;
+	border-radius: var(--wn-radius-s);
+	padding: var(--size-2-1) var(--size-2-3);
 	color: var(--text-normal);
 	font-size: var(--font-ui-small);
 	font-family: inherit;
@@ -1325,7 +1340,7 @@ settings:
 .wn-sidebar-group-actions,
 .wn-sidebar-item-actions {
 	display: flex;
-	gap: 2px;
+	gap: var(--size-2-1);
 	margin-left: auto;
 	opacity: 0;
 	transition: opacity 0.1s;
@@ -1345,11 +1360,11 @@ settings:
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	width: 20px;
-	height: 20px;
+	width: var(--size-4-5);
+	height: var(--size-4-5);
 	padding: 0;
 	border: none;
-	border-radius: 4px;
+	border-radius: var(--wn-radius-s);
 	background: transparent;
 	color: var(--text-muted);
 	cursor: pointer;
@@ -1375,8 +1390,8 @@ settings:
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	width: 16px;
-	height: 16px;
+	width: var(--icon-s);
+	height: var(--icon-s);
 	color: var(--text-muted);
 	flex-shrink: 0;
 	cursor: pointer;
@@ -1388,7 +1403,7 @@ settings:
 }
 
 .wn-sidebar-ws-chevron-spacer {
-	width: 16px;
+	width: var(--icon-s);
 	flex-shrink: 0;
 }
 
@@ -1396,23 +1411,23 @@ settings:
 .wn-sidebar-file-count {
 	font-size: var(--font-ui-smaller);
 	color: var(--wn-count-color, var(--text-faint));
-	margin-left: 4px;
+	margin-left: var(--size-4-1);
 }
 
 /* Files container */
 .wn-sidebar-files {
 	position: relative;
-	padding-left: 52px;
-	margin-left: 8px;
+	padding-left: var(--wn-tree-file-indent);
+	margin-left: var(--size-4-2);
 }
 
 /* Tree guide line (vertical) - centered under workspace icon */
 .wn-sidebar-files::before {
 	content: '';
 	position: absolute;
-	left: 32px;
+	left: var(--wn-tree-file-guide-x);
 	top: 0;
-	bottom: 8px;
+	bottom: var(--size-4-2);
 	width: 1px;
 	background: var(--wn-guide-color, var(--background-modifier-border));
 }
@@ -1422,9 +1437,9 @@ settings:
 	position: relative;
 	display: flex;
 	align-items: center;
-	gap: 4px;
-	padding: calc(2px * var(--wn-density, 1)) 8px;
-	margin: 0 4px;
+	gap: var(--size-4-1);
+	padding: calc(var(--size-2-1) * var(--wn-density, 1)) var(--size-4-2);
+	margin: 0 var(--size-4-1);
 	border-radius: calc(var(--wn-radius, 4) * 1px);
 	font-size: calc(var(--font-ui-smaller) * var(--wn-font-scale, 1));
 	color: var(--text-muted);
@@ -1434,9 +1449,9 @@ settings:
 .wn-sidebar-file-item::before {
 	content: '';
 	position: absolute;
-	left: -20px;
+	left: calc(var(--wn-tree-file-guide-x) - var(--wn-tree-file-indent));
 	top: 50%;
-	width: 14px;
+	width: 14px;  /* connector length, hand-tuned to stop short of the row */
 	height: 1px;
 	background: var(--wn-guide-color, var(--background-modifier-border));
 }
@@ -1454,8 +1469,8 @@ settings:
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	width: 14px;
-	height: 14px;
+	width: var(--icon-xs);
+	height: var(--icon-xs);
 	flex-shrink: 0;
 	opacity: 0.6;
 }
@@ -1472,7 +1487,8 @@ settings:
 	text-overflow: ellipsis;
 }
 
-/* Duplicate indicator on files */
+/* Duplicate indicator on files: badge box, pill radius and font are tuned to
+   the 10px count label and stay literal px */
 .wn-sidebar-file-dup {
 	display: inline-flex;
 	align-items: center;
@@ -1480,7 +1496,7 @@ settings:
 	min-width: 16px;
 	height: 16px;
 	padding: 0 3px;
-	margin-left: 4px;
+	margin-left: var(--size-4-1);
 	font-size: 10px;
 	font-weight: 600;
 	color: var(--text-on-accent);
@@ -1536,7 +1552,7 @@ body.wn-hide-guides .wn-sidebar-file-item::before {
 	list-style: none;
 	font-weight: var(--font-weight-semibold, 600);
 	color: var(--text-normal);
-	padding: 10px 2px;
+	padding: 10px var(--size-2-1);  /* 10px vertical is the hand-tuned summary row height (no theme step between 8px and 12px) */
 }
 
 .wn-settings-summary::-webkit-details-marker {
@@ -1555,7 +1571,7 @@ body.wn-hide-guides .wn-sidebar-file-item::before {
 }
 
 .wn-settings-body {
-	padding-bottom: 6px;
+	padding-bottom: var(--size-2-3);
 }
 
 .wn-setting-indent {
@@ -1566,17 +1582,17 @@ body.wn-hide-guides .wn-sidebar-file-item::before {
 
 /* Danger zone: destructive settings actions, bordered in the error color */
 .wn-danger-zone {
-	margin-top: 12px;
-	padding: 4px 12px 8px;
+	margin-top: var(--size-4-3);
+	padding: var(--size-4-1) var(--size-4-3) var(--size-4-2);
 	border: 1px solid var(--text-error);
-	border-radius: 6px;
+	border-radius: var(--wn-radius-card);
 }
 
 .wn-danger-zone-heading {
 	color: var(--text-error);
 	font-weight: var(--font-weight-semibold);
 	font-size: var(--font-ui-small);
-	margin: 6px 0 2px;
+	margin: var(--size-2-3) 0 var(--size-2-1);
 }
 
 /* Sidebar first-run empty state */
@@ -1584,8 +1600,8 @@ body.wn-hide-guides .wn-sidebar-file-item::before {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	gap: 8px;
-	padding: 24px 16px;
+	gap: var(--size-4-2);
+	padding: var(--size-4-6) var(--size-4-4);
 	text-align: center;
 }
 
@@ -1594,8 +1610,8 @@ body.wn-hide-guides .wn-sidebar-file-item::before {
 }
 
 .wn-sidebar-empty-icon svg {
-	width: 32px;
-	height: 32px;
+	width: var(--icon-xl);
+	height: var(--icon-xl);
 }
 
 .wn-sidebar-empty-hint {
