@@ -1139,14 +1139,14 @@ export default class WorkspaceNavigator extends Plugin {
 
 		if (!this.statusBarItem) {
 			this.statusBarItem = this.addStatusBarItem();
-			this.statusBarItem.addClass('wn-navigator-status');
+			this.statusBarItem.addClass('wn-status');
 
 			// Add icon
-			const icon = this.statusBarItem.createSpan('wn-navigator-icon');
+			const icon = this.statusBarItem.createSpan('wn-status-icon');
 			setIcon(icon, 'layout-template');
 
 			// Add text element
-			this.statusBarItem.createSpan('wn-navigator-text');
+			this.statusBarItem.createSpan('wn-status-text');
 
 			// Add click handler
 			this.statusBarItem.addEventListener('click', async (evt: MouseEvent) => {
@@ -1174,7 +1174,7 @@ export default class WorkspaceNavigator extends Plugin {
 		// Update icon: prefer the active workspace's own icon, then its group's.
 		// With neither, hide the icon entirely — the fallback glyph just reads
 		// as an empty square at text size. Colors follow the same precedence.
-		const iconEl = this.statusBarItem.querySelector('.wn-navigator-icon') as HTMLElement;
+		const iconEl = this.statusBarItem.querySelector('.wn-status-icon') as HTMLElement;
 		if (iconEl) {
 			const workspaceIcon = workspaceName ? this.workspaceManager.getWorkspaceIcon(workspaceName) : null;
 			const groupIcon = group ? this.workspaceManager.getGroupIcon(group) : null;
@@ -1195,7 +1195,7 @@ export default class WorkspaceNavigator extends Plugin {
 		}
 
 		// Update text
-		const textEl = this.statusBarItem.querySelector('.wn-navigator-text') as HTMLElement;
+		const textEl = this.statusBarItem.querySelector('.wn-status-text') as HTMLElement;
 		if (textEl) {
 			if (!workspaceName) {
 				textEl.setText('No workspace');

@@ -59,7 +59,7 @@ export class WorkspaceNavigatorView extends ItemView {
 	async onOpen() {
 		const container = this.containerEl.children[1] as HTMLElement;
 		container.empty();
-		container.addClass('wn-navigator-sidebar', 'wn-root');
+		container.addClass('wn-sidebar', 'wn-root');
 
 		// Header with actions
 		const header = container.createDiv('wn-sidebar-header');

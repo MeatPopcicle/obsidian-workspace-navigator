@@ -142,7 +142,7 @@ settings:
 /* Status Bar                                                                   */
 /* ─────────────────────────────────────────────────────────────────────────── */
 
-.wn-navigator-status {
+.wn-status {
 	display: flex;
 	align-items: center;
 	gap: 4px;
@@ -151,23 +151,23 @@ settings:
 	transition: background-color 0.2s;
 }
 
-.wn-navigator-status:hover {
+.wn-status:hover {
 	background-color: var(--wn-hover, var(--background-modifier-hover));
 }
 
-.wn-navigator-icon {
+.wn-status-icon {
 	display: flex;
 	align-items: center;
 	/* Match the status-bar text size so custom workspace/group icons don't tower over it */
 	font-size: var(--font-ui-smaller);
 }
 
-.wn-navigator-icon svg {
+.wn-status-icon svg {
 	width: 1em;
 	height: 1em;
 }
 
-.wn-navigator-text {
+.wn-status-text {
 	font-size: var(--font-ui-smaller);
 }
 
@@ -982,7 +982,7 @@ settings:
 /* Sidebar Navigator View                                                       */
 /* ─────────────────────────────────────────────────────────────────────────── */
 
-.wn-navigator-sidebar {
+.wn-sidebar {
 	height: 100%;
 	display: flex;
 	flex-direction: column;
@@ -1548,7 +1548,7 @@ body.wn-hide-guides .wn-sidebar-file-item::before {
 .wn-color-swatch:focus-visible,
 .wn-action-btn:focus-visible,
 .wn-settings-summary:focus-visible,
-.wn-navigator-status:focus-visible,
+.wn-status:focus-visible,
 .wn-suggestion-item:focus-visible,
 .wn-sidebar-empty button:focus-visible {
 	outline: 2px solid var(--interactive-accent);

@@ -2717,7 +2717,7 @@ var WorkspaceSwitcherModal = class extends import_obsidian5.FuzzySuggestModal {
         inputEl.parentElement.style.display = "none";
       }
     }
-    const statusBar = document.body.querySelector(".wn-navigator-status");
+    const statusBar = document.body.querySelector(".wn-status");
     if (statusBar) {
       this.popper = createPopper(statusBar, this.modalEl, {
         placement: "top-start",
@@ -5336,7 +5336,7 @@ var WorkspaceNavigatorView = class extends import_obsidian6.ItemView {
   async onOpen() {
     const container = this.containerEl.children[1];
     container.empty();
-    container.addClass("wn-navigator-sidebar", "wn-root");
+    container.addClass("wn-sidebar", "wn-root");
     const header = container.createDiv("wn-sidebar-header");
     this.createHeaderActions(header);
     this.treeContainer = container.createDiv("wn-sidebar-tree");
@@ -7475,10 +7475,10 @@ ${JSON.stringify(layout, null, 2)}
     }
     if (!this.statusBarItem) {
       this.statusBarItem = this.addStatusBarItem();
-      this.statusBarItem.addClass("wn-navigator-status");
-      const icon = this.statusBarItem.createSpan("wn-navigator-icon");
+      this.statusBarItem.addClass("wn-status");
+      const icon = this.statusBarItem.createSpan("wn-status-icon");
       (0, import_obsidian8.setIcon)(icon, "layout-template");
-      this.statusBarItem.createSpan("wn-navigator-text");
+      this.statusBarItem.createSpan("wn-status-text");
       this.statusBarItem.addEventListener("click", async (evt) => {
         if (evt.shiftKey) {
           const workspaceName2 = this.workspaceManager.getActiveWorkspace();
@@ -7496,7 +7496,7 @@ ${JSON.stringify(layout, null, 2)}
     }
     const workspaceName = this.workspaceManager.getActiveWorkspace();
     const group = workspaceName ? this.workspaceManager.getWorkspaceGroup(workspaceName) : null;
-    const iconEl = this.statusBarItem.querySelector(".wn-navigator-icon");
+    const iconEl = this.statusBarItem.querySelector(".wn-status-icon");
     if (iconEl) {
       const workspaceIcon = workspaceName ? this.workspaceManager.getWorkspaceIcon(workspaceName) : null;
       const groupIcon = group ? this.workspaceManager.getGroupIcon(group) : null;
@@ -7512,7 +7512,7 @@ ${JSON.stringify(layout, null, 2)}
         iconEl.style.display = "none";
       }
     }
-    const textEl = this.statusBarItem.querySelector(".wn-navigator-text");
+    const textEl = this.statusBarItem.querySelector(".wn-status-text");
     if (textEl) {
       if (!workspaceName) {
         textEl.setText("No workspace");

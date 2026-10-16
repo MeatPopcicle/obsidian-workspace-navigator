@@ -894,7 +894,7 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 		}
 
 		// Position modal above status bar using Popper
-		const statusBar = document.body.querySelector('.wn-navigator-status');
+		const statusBar = document.body.querySelector('.wn-status');
 		if (statusBar) {
 			this.popper = createPopper(statusBar as HTMLElement, this.modalEl, {
 				placement: 'top-start',
