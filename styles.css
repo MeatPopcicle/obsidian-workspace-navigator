@@ -196,13 +196,26 @@ settings:
 /* ─────────────────────────────────────────────────────────────────────────── */
 
 .wn-root {
-	--wn-space-1: 4px;
-	--wn-space-2: 8px;
-	--wn-space-3: 16px;
+	--wn-space-1: var(--size-4-1);   /* 4px */
+	--wn-space-2: var(--size-4-2);   /* 8px */
+	--wn-space-3: var(--size-4-4);   /* 16px */
 	--wn-radius-s: var(--radius-s, 4px);
 	--wn-radius-m: var(--radius-m, 8px);
+	--wn-radius-card: 6px;           /* group/workspace card corner: deliberately between --radius-s and --radius-m */
 	--wn-font-label: var(--font-smallest);
 	--wn-font-body: var(--font-ui-small);
+
+	/* Row-action button geometry (switcher rows and group headers). Every
+	   right-edge offset and reserved padding below derives from these, so the
+	   buttons can change size without breaking the overlay arithmetic. */
+	--wn-row-btn-icon: var(--icon-s);                                                   /* 16px glyph */
+	--wn-row-btn-pad: 2px;                                                              /* .wn-row-action-btn padding */
+	--wn-row-btn-size: calc(var(--wn-row-btn-icon) + 2 * var(--wn-row-btn-pad));        /* 20px */
+	--wn-row-btn-inset: 11px;                                                           /* right inset of the innermost (delete) button */
+	--wn-row-edit-right: calc(var(--wn-row-btn-inset) + var(--wn-row-btn-size) + 1px);  /* 32px; 1px gap between the buttons */
+	--wn-row-check-right: calc(var(--wn-row-edit-right) + var(--wn-row-btn-size) + var(--size-4-1));  /* 56px: checkmark sits one button-width + 4px left of the edit button */
+	--wn-row-reserve-right: calc(var(--wn-row-check-right) + var(--wn-row-btn-size) - 1px);           /* 75px row right padding; -1px matches the historical hand-tuned value */
+	--wn-row-inset-left: 38px;                                                          /* left padding reserving the drag-handle gutter (historical hand-tuned value) */
 }
 
 /* Group header interactive states */
@@ -218,7 +231,7 @@ settings:
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	padding: 8px 75px 8px 16px;  /* Right padding for 2 buttons (edit + delete) */
+	padding: var(--wn-space-2) var(--wn-row-reserve-right) var(--wn-space-2) var(--wn-space-3);  /* right side reserves the edit + delete button overlay */
 	margin-top: 8px;
 	font-weight: normal;
 	color: var(--text-muted);
@@ -256,19 +269,19 @@ settings:
 	position: absolute;
 	top: 50%;
 	transform: translateY(-50%);
-	padding: 2px;
+	padding: var(--wn-row-btn-pad);
 	cursor: pointer;
 	color: var(--text-muted);
 	transition: color 0.15s;
 }
 
 .wn-row-action-btn svg {
-	width: 16px;
-	height: 16px;
+	width: var(--wn-row-btn-icon);
+	height: var(--wn-row-btn-icon);
 }
 
 .wn-row-delete {
-	right: 11px;
+	right: var(--wn-row-btn-inset);
 }
 
 .wn-row-delete:hover {
@@ -276,7 +289,7 @@ settings:
 }
 
 .wn-row-edit {
-	right: 32px;
+	right: var(--wn-row-edit-right);
 }
 
 .wn-row-edit:hover {
@@ -373,13 +386,13 @@ settings:
 	transition: fill 0.15s, color 0.15s;
 }
 
-/* Position group buttons: delete=11px, edit=32px (matching workspace buttons) */
+/* Position group buttons from the shared row-button geometry (matching workspace buttons) */
 .wn-group-rename-btn {
-	right: 32px;
+	right: var(--wn-row-edit-right);
 }
 
 .wn-group-delete-btn {
-	right: 11px;
+	right: var(--wn-row-btn-inset);
 }
 
 .wn-group-edit-btn:hover {
@@ -419,8 +432,64 @@ settings:
 	display: none;
 }
 
-/* Workspace item structural styles are now inline (theme-proof, fixed px) */
-/* Only keeping overrides for Obsidian defaults that need !important */
+/* Workspace row structural styles (moved here from inline JS). The .wn-root
+   prefix raises specificity above theme .suggestion-item rules, which the
+   old inline styles outranked by nature. */
+.wn-root.wn-switcher-modal .wn-suggestion-item {
+	position: relative;
+	display: flex;
+	align-items: center;
+	min-height: 28px;  /* hand-tuned row height; keeps rows stable while the action buttons overlay */
+	padding: 5px var(--wn-row-reserve-right) 5px var(--wn-row-inset-left);  /* 5px vertical is the hand-tuned row rhythm (no theme step between 4px and 6px) */
+}
+
+/* Card styling when groups exist (including the "No Group" section) */
+.wn-root.wn-switcher-modal .wn-suggestion-item.in-group {
+	background-color: var(--background-secondary);
+	border-left: 1px solid var(--background-modifier-border);
+	border-right: 1px solid var(--background-modifier-border);
+}
+
+/* Fixed-width icon column inside switcher rows (base .wn-icon-column is em-sized) */
+.wn-root.wn-switcher-modal .wn-icon-column {
+	width: var(--size-4-6);          /* matches the group-header icon box */
+	margin-right: var(--size-2-3);   /* matches the group-header flex gap */
+}
+
+.wn-root.wn-switcher-modal .wn-icon-column svg {
+	width: var(--wn-row-btn-icon);
+	height: var(--wn-row-btn-icon);
+}
+
+/* Default (unset) icons render dimmed; shared with the sidebar tree */
+.wn-icon-column.is-default,
+.wn-sidebar-item-icon.is-default,
+.wn-sidebar-group-icon.is-default {
+	opacity: 0.4;
+}
+
+/* "(empty)" indicator on empty group headers */
+.wn-group-empty-indicator {
+	opacity: 0.5;
+	font-style: italic;
+	margin-left: var(--size-4-2);
+}
+
+/* Bold/Italic labels beside the format toggles in the editor modals */
+.wn-format-label-bold {
+	font-weight: bold;
+	margin-right: var(--size-4-3);
+}
+
+.wn-format-label-italic {
+	font-style: italic;
+}
+
+/* "Show search box" setting off: hide the prompt input row */
+.wn-switcher-modal.wn-switcher-no-search .prompt-input-container {
+	display: none;
+}
+
 .wn-suggestion-item.in-group {
 	border-radius: 0 !important;  /* Override Obsidian's default suggestion item rounding */
 	margin: 0 !important;  /* Remove gaps between rows */
@@ -441,8 +510,11 @@ settings:
 	margin-bottom: 4px !important;
 }
 
-.wn-suggestion-item.is-active {
-	background: var(--wn-active-fill, hsla(var(--interactive-accent-hsl), 0.12));
+.wn-root.wn-switcher-modal .wn-suggestion-item.is-active {
+	/* Opaque base so the row doesn't go see-through under the transparent-modal
+	   setting; the accent tint is layered over it as a flat gradient. */
+	background-color: var(--background-secondary);
+	background-image: linear-gradient(var(--wn-active-fill, hsla(var(--interactive-accent-hsl), 0.12)), var(--wn-active-fill, hsla(var(--interactive-accent-hsl), 0.12)));
 	box-shadow: inset calc(var(--wn-bar-width, 3) * 1px) 0 0 0 var(--wn-active-bar, var(--interactive-accent));
 }
 
@@ -511,34 +583,24 @@ settings:
 	height: 14px;
 }
 
-/* Drop indicator - border on target row */
-.wn-suggestion-item.drop-target-above {
+/* Drop indicator - border on target row (prefix keeps it above the boosted
+   .is-active rule's box-shadow during a drag) */
+.wn-root.wn-switcher-modal .wn-suggestion-item.drop-target-above {
 	box-shadow: inset 0 2px 0 0 var(--interactive-accent);
 }
 
-.wn-suggestion-item.drop-target-below {
+.wn-root.wn-switcher-modal .wn-suggestion-item.drop-target-below {
 	box-shadow: inset 0 -2px 0 0 var(--interactive-accent);
 }
 
+/* Row delete/edit buttons: geometry (position, offsets, padding, icon size)
+   comes from .wn-row-action-btn + .wn-row-delete/.wn-row-edit above; these
+   classes only carry the fill colors and the rename-mode states. The old
+   duplicate 0.7em/2em offsets here silently overrode the 11px/32px ones. */
 .wn-delete-btn,
-.wn-duplicate-btn,
 .wn-rename-btn {
-	position: absolute;
-	top: 50%;
-	transform: translateY(-50%);
 	fill: var(--text-muted);
-	opacity: 1;
-	cursor: pointer;
-	padding: 2px;
 	transition: opacity 0.15s, fill 0.15s;
-}
-
-.wn-delete-btn {
-	right: 0.7em;
-}
-
-.wn-rename-btn {
-	right: 2em;
 }
 
 .wn-delete-btn:hover {
@@ -1187,6 +1249,18 @@ settings:
 .wn-sidebar-active-check svg {
 	width: calc(var(--wn-check-size, 14) * 1px);
 	height: calc(var(--wn-check-size, 14) * 1px);
+}
+
+/* Switcher-row "you are here" checkmark (moved here from inline JS), sitting
+   just left of the overlaid edit/delete buttons */
+.wn-active-check {
+	position: absolute;
+	top: 50%;
+	transform: translateY(-50%);
+	right: var(--wn-row-check-right);
+	display: inline-flex;
+	align-items: center;
+	color: var(--wn-checkmark, var(--text-accent));
 }
 
 .wn-active-check svg {

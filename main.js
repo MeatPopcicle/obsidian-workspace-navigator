@@ -2346,14 +2346,13 @@ var WorkspaceStyleModal = class extends import_obsidian5.Modal {
       if (toggles[0]) {
         const label = document.createElement("span");
         label.textContent = "B";
-        label.style.fontWeight = "bold";
-        label.style.marginRight = "12px";
+        label.addClass("wn-format-label-bold");
         toggles[0].after(label);
       }
       if (toggles[1]) {
         const label = document.createElement("span");
         label.textContent = "I";
-        label.style.fontStyle = "italic";
+        label.addClass("wn-format-label-italic");
         toggles[1].after(label);
       }
     });
@@ -2479,14 +2478,13 @@ var GroupStylePickerModal = class extends import_obsidian5.Modal {
       if (toggles[0]) {
         const label = document.createElement("span");
         label.textContent = "B";
-        label.style.fontWeight = "bold";
-        label.style.marginRight = "12px";
+        label.addClass("wn-format-label-bold");
         toggles[0].after(label);
       }
       if (toggles[1]) {
         const label = document.createElement("span");
         label.textContent = "I";
-        label.style.fontStyle = "italic";
+        label.addClass("wn-format-label-italic");
         toggles[1].after(label);
       }
     });
@@ -2712,10 +2710,7 @@ var WorkspaceSwitcherModal = class extends import_obsidian5.FuzzySuggestModal {
     super.onOpen();
     this.lastRenderedGroup = void 0;
     if (!this.plugin.settings.showSearchBox) {
-      const inputEl = this.inputEl;
-      if (inputEl == null ? void 0 : inputEl.parentElement) {
-        inputEl.parentElement.style.display = "none";
-      }
+      this.modalEl.addClass("wn-switcher-no-search");
     }
     const statusBar = document.body.querySelector(".wn-status");
     if (statusBar) {
@@ -2934,11 +2929,8 @@ var WorkspaceSwitcherModal = class extends import_obsidian5.FuzzySuggestModal {
       this.dragGhost.style.left = `${evt.clientX + 10}px`;
       this.dragGhost.style.top = `${evt.clientY - 10}px`;
       const target = document.elementFromPoint(evt.clientX, evt.clientY);
-      this.modalEl.querySelectorAll(".wn-group-header, .wn-suggestion-item").forEach((e) => {
-        e.style.boxShadow = "";
-      });
-      this.modalEl.querySelectorAll(".drag-over").forEach((e) => {
-        e.removeClass("drag-over");
+      this.modalEl.querySelectorAll(".drop-target-above, .drop-target-below, .drag-over").forEach((e) => {
+        e.removeClass("drop-target-above", "drop-target-below", "drag-over");
       });
       if (this.draggedGroup) {
         const groupHeader2 = target == null ? void 0 : target.closest(".wn-group-header");
@@ -2946,11 +2938,7 @@ var WorkspaceSwitcherModal = class extends import_obsidian5.FuzzySuggestModal {
           const rect = groupHeader2.getBoundingClientRect();
           const midY = rect.top + rect.height / 2;
           const insertBefore = evt.clientY < midY;
-          if (insertBefore) {
-            groupHeader2.style.boxShadow = "inset 0 2px 0 0 var(--interactive-accent)";
-          } else {
-            groupHeader2.style.boxShadow = "inset 0 -2px 0 0 var(--interactive-accent)";
-          }
+          groupHeader2.addClass(insertBefore ? "drop-target-above" : "drop-target-below");
           this._dropTarget = {
             group: groupHeader2.dataset.groupName,
             insertBefore
@@ -2966,11 +2954,7 @@ var WorkspaceSwitcherModal = class extends import_obsidian5.FuzzySuggestModal {
         const rect = workspaceItem.getBoundingClientRect();
         const midY = rect.top + rect.height / 2;
         const insertBefore = evt.clientY < midY;
-        if (insertBefore) {
-          workspaceItem.style.boxShadow = "inset 0 2px 0 0 var(--interactive-accent)";
-        } else {
-          workspaceItem.style.boxShadow = "inset 0 -2px 0 0 var(--interactive-accent)";
-        }
+        workspaceItem.addClass(insertBefore ? "drop-target-above" : "drop-target-below");
         this._dropTarget = {
           workspace: workspaceItem.dataset.workspaceName,
           insertBefore
@@ -3028,13 +3012,7 @@ var WorkspaceSwitcherModal = class extends import_obsidian5.FuzzySuggestModal {
           moved = true;
         }
       } else {
-        if (this.dragGhost) {
-          this.dragGhost.style.pointerEvents = "none";
-        }
         const target = document.elementFromPoint(evt.clientX, evt.clientY);
-        if (this.dragGhost) {
-          this.dragGhost.style.pointerEvents = "";
-        }
         const groupHeader = target == null ? void 0 : target.closest(".wn-group-header");
         if (groupHeader && groupHeader.dataset.groupName) {
           const groupName = groupHeader.dataset.groupName;
@@ -3073,7 +3051,6 @@ var WorkspaceSwitcherModal = class extends import_obsidian5.FuzzySuggestModal {
   cleanupDrag() {
     if (this.draggedElement) {
       this.draggedElement.removeClass("is-dragging");
-      this.draggedElement.style.opacity = "";
     }
     if (this.dragGhost) {
       this.dragGhost.remove();
@@ -3084,11 +3061,8 @@ var WorkspaceSwitcherModal = class extends import_obsidian5.FuzzySuggestModal {
     this.draggedElement = null;
     this._dropTarget = null;
     document.body.removeClass("wn-dragging");
-    this.modalEl.querySelectorAll(".drag-over").forEach((e) => {
-      e.removeClass("drag-over");
-    });
-    this.modalEl.querySelectorAll(".wn-group-header, .wn-suggestion-item").forEach((e) => {
-      e.style.boxShadow = "";
+    this.modalEl.querySelectorAll(".drop-target-above, .drop-target-below, .drag-over").forEach((e) => {
+      e.removeClass("drop-target-above", "drop-target-below", "drag-over");
     });
   }
   startWorkspaceDrag(evt, workspaceName, el) {
@@ -3199,9 +3173,6 @@ var WorkspaceSwitcherModal = class extends import_obsidian5.FuzzySuggestModal {
       this.renderGroupHeaderElement(el, emptyGroup, false, true);
       const emptyIndicator = el.createSpan("wn-group-empty-indicator");
       emptyIndicator.textContent = "(empty)";
-      emptyIndicator.style.opacity = "0.5";
-      emptyIndicator.style.fontStyle = "italic";
-      emptyIndicator.style.marginLeft = "8px";
       return;
     }
     super.renderSuggestion(item, el);
@@ -3244,26 +3215,13 @@ var WorkspaceSwitcherModal = class extends import_obsidian5.FuzzySuggestModal {
     el.addEventListener("mousedown", preventSelectionInRenameMode, true);
     el.addEventListener("mouseup", preventSelectionInRenameMode, true);
     el.addEventListener("click", preventSelectionInRenameMode, true);
-    el.style.position = "relative";
-    el.style.padding = "5px 75px 5px 38px";
-    el.style.minHeight = "28px";
-    el.style.display = "flex";
-    el.style.alignItems = "center";
     if (hasNamedGroups) {
       el.addClass("in-group");
-      el.style.backgroundColor = "var(--background-secondary)";
-      el.style.borderLeft = "1px solid var(--background-modifier-border)";
-      el.style.borderRight = "1px solid var(--background-modifier-border)";
-      el.style.borderRadius = "0";
-      el.style.margin = "0";
       const useManualOrder = this.plugin.settings.manualSortOrder;
       const groupWorkspaces = workspaceManager.getWorkspacesByGroupOrdered(currentGroup, useManualOrder);
       const isLastInGroup = groupWorkspaces[groupWorkspaces.length - 1] === workspaceName;
       if (isLastInGroup) {
         el.addClass("in-group-last");
-        el.style.borderBottom = "1px solid var(--background-modifier-border)";
-        el.style.borderRadius = "0 0 6px 6px";
-        el.style.marginBottom = "4px";
       }
     }
     const textContent = el.textContent || "";
@@ -3282,12 +3240,6 @@ var WorkspaceSwitcherModal = class extends import_obsidian5.FuzzySuggestModal {
     const icon = workspaceManager.getWorkspaceIcon(workspaceName);
     const iconColor = workspaceManager.getWorkspaceIconColor(workspaceName);
     const iconSpan = el.createSpan("wn-icon-column");
-    iconSpan.style.display = "inline-flex";
-    iconSpan.style.alignItems = "center";
-    iconSpan.style.justifyContent = "center";
-    iconSpan.style.width = "24px";
-    iconSpan.style.marginRight = "6px";
-    iconSpan.style.verticalAlign = "middle";
     if (icon) {
       (0, import_obsidian5.setIcon)(iconSpan, icon);
       if (iconColor) {
@@ -3295,16 +3247,10 @@ var WorkspaceSwitcherModal = class extends import_obsidian5.FuzzySuggestModal {
       }
     } else {
       (0, import_obsidian5.setIcon)(iconSpan, "layout-grid");
-      iconSpan.style.opacity = "0.4";
-    }
-    const svg = iconSpan.querySelector("svg");
-    if (svg) {
-      svg.style.width = "16px";
-      svg.style.height = "16px";
+      iconSpan.addClass("is-default");
     }
     const textSpan = el.createSpan("wn-name-text");
     textSpan.textContent = textContent;
-    textSpan.style.display = "inline-block";
     const nameStyle = workspaceManager.getWorkspaceNameStyle(workspaceName);
     if (nameStyle.color)
       textSpan.style.color = nameStyle.color;
@@ -3316,19 +3262,10 @@ var WorkspaceSwitcherModal = class extends import_obsidian5.FuzzySuggestModal {
     if (activeWorkspace && workspaceName === activeWorkspace) {
       if (this.plugin.settings.highlightActiveWorkspace) {
         el.addClass("is-active");
-        el.style.backgroundColor = "var(--background-secondary)";
-        el.style.backgroundImage = "linear-gradient(var(--wn-active-fill, hsla(var(--interactive-accent-hsl), 0.12)), var(--wn-active-fill, hsla(var(--interactive-accent-hsl), 0.12)))";
       }
       const activeCheck = el.createSpan("wn-active-check");
       (0, import_obsidian5.setIcon)(activeCheck, "check");
       activeCheck.setAttribute("aria-label", "Current workspace");
-      activeCheck.style.position = "absolute";
-      activeCheck.style.top = "50%";
-      activeCheck.style.transform = "translateY(-50%)";
-      activeCheck.style.right = "56px";
-      activeCheck.style.display = "inline-flex";
-      activeCheck.style.alignItems = "center";
-      activeCheck.style.color = "var(--wn-checkmark, var(--text-accent))";
     }
     const deleteBtn = el.createDiv("wn-delete-btn wn-row-action-btn wn-row-delete");
     deleteBtn.setAttribute("aria-label", "Delete workspace");
@@ -5531,7 +5468,7 @@ var WorkspaceNavigatorView = class extends import_obsidian6.ItemView {
         iconSpan.style.color = iconColor;
     } else {
       (0, import_obsidian6.setIcon)(iconSpan, "folder");
-      iconSpan.style.opacity = "0.4";
+      iconSpan.addClass("is-default");
     }
     const nameSpan = groupHeader.createSpan("wn-sidebar-group-name");
     nameSpan.textContent = displayName;
@@ -5631,7 +5568,7 @@ var WorkspaceNavigatorView = class extends import_obsidian6.ItemView {
         iconSpan.style.color = iconColor;
     } else {
       (0, import_obsidian6.setIcon)(iconSpan, "layout-dashboard");
-      iconSpan.style.opacity = "0.4";
+      iconSpan.addClass("is-default");
     }
     const nameSpan = item.createSpan("wn-sidebar-item-name");
     nameSpan.textContent = workspaceName;

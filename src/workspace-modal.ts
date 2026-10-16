@@ -342,14 +342,13 @@ export class WorkspaceStyleModal extends Modal {
 				if (toggles[0]) {
 					const label = document.createElement('span');
 					label.textContent = 'B';
-					label.style.fontWeight = 'bold';
-					label.style.marginRight = '12px';
+					label.addClass('wn-format-label-bold');
 					toggles[0].after(label);
 				}
 				if (toggles[1]) {
 					const label = document.createElement('span');
 					label.textContent = 'I';
-					label.style.fontStyle = 'italic';
+					label.addClass('wn-format-label-italic');
 					toggles[1].after(label);
 				}
 			});
@@ -537,14 +536,13 @@ export class GroupStylePickerModal extends Modal {
 				if (toggles[0]) {
 					const label = document.createElement('span');
 					label.textContent = 'B';
-					label.style.fontWeight = 'bold';
-					label.style.marginRight = '12px';
+					label.addClass('wn-format-label-bold');
 					toggles[0].after(label);
 				}
 				if (toggles[1]) {
 					const label = document.createElement('span');
 					label.textContent = 'I';
-					label.style.fontStyle = 'italic';
+					label.addClass('wn-format-label-italic');
 					toggles[1].after(label);
 				}
 			});
@@ -887,10 +885,7 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 
 		// Hide search box if disabled in settings
 		if (!this.plugin.settings.showSearchBox) {
-			const inputEl = this.inputEl as HTMLInputElement;
-			if (inputEl?.parentElement) {
-				inputEl.parentElement.style.display = 'none';
-			}
+			this.modalEl.addClass('wn-switcher-no-search');
 		}
 
 		// Position modal above status bar using Popper
@@ -1183,12 +1178,9 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 			// Find element underneath (ghost already has pointerEvents: 'none')
 			const target = document.elementFromPoint(evt.clientX, evt.clientY) as HTMLElement;
 
-			// Remove previous drop-target styling (inline styles for theme-proofing)
-			this.modalEl.querySelectorAll('.wn-group-header, .wn-suggestion-item').forEach(e => {
-				(e as HTMLElement).style.boxShadow = '';
-			});
-			this.modalEl.querySelectorAll('.drag-over').forEach(e => {
-				e.removeClass('drag-over');
+			// Remove previous drop-target styling
+			this.modalEl.querySelectorAll('.drop-target-above, .drop-target-below, .drag-over').forEach(e => {
+				e.removeClass('drop-target-above', 'drop-target-below', 'drag-over');
 			});
 
 			// If dragging a group, only show indicators on other group headers
@@ -1199,12 +1191,8 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 					const midY = rect.top + rect.height / 2;
 					const insertBefore = evt.clientY < midY;
 
-					// Use inline styles for drop indicator (theme-proof)
-					if (insertBefore) {
-						groupHeader.style.boxShadow = 'inset 0 2px 0 0 var(--interactive-accent)';
-					} else {
-						groupHeader.style.boxShadow = 'inset 0 -2px 0 0 var(--interactive-accent)';
-					}
+					// Drop indicator via the .drop-target-* classes (styles.css)
+					groupHeader.addClass(insertBefore ? 'drop-target-above' : 'drop-target-below');
 
 					(this as any)._dropTarget = {
 						group: groupHeader.dataset.groupName,
@@ -1221,16 +1209,12 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 			const groupHeader = target?.closest('.wn-group-header') as HTMLElement;
 
 			if (workspaceItem && workspaceItem !== this.draggedElement) {
-				// Show drop indicator as inline style (theme-proof)
 				const rect = workspaceItem.getBoundingClientRect();
 				const midY = rect.top + rect.height / 2;
 				const insertBefore = evt.clientY < midY;
 
-				if (insertBefore) {
-					workspaceItem.style.boxShadow = 'inset 0 2px 0 0 var(--interactive-accent)';
-				} else {
-					workspaceItem.style.boxShadow = 'inset 0 -2px 0 0 var(--interactive-accent)';
-				}
+				// Drop indicator via the .drop-target-* classes (styles.css)
+				workspaceItem.addClass(insertBefore ? 'drop-target-above' : 'drop-target-below');
 
 				// Store drop target info
 				(this as any)._dropTarget = {
@@ -1305,14 +1289,9 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 					moved = true;
 				}
 			} else {
-				// Check if dropped on a group header
-				if (this.dragGhost) {
-					this.dragGhost.style.pointerEvents = 'none';
-				}
+				// Check if dropped on a group header (.wn-drag-ghost always has
+				// pointer-events: none, so elementFromPoint sees through it)
 				const target = document.elementFromPoint(evt.clientX, evt.clientY) as HTMLElement;
-				if (this.dragGhost) {
-					this.dragGhost.style.pointerEvents = '';
-				}
 
 				const groupHeader = target?.closest('.wn-group-header') as HTMLElement;
 				if (groupHeader && groupHeader.dataset.groupName) {
@@ -1368,7 +1347,6 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 	private cleanupDrag(): void {
 		if (this.draggedElement) {
 			this.draggedElement.removeClass('is-dragging');
-			this.draggedElement.style.opacity = '';  // Clear group dragging opacity
 		}
 		if (this.dragGhost) {
 			this.dragGhost.remove();
@@ -1379,12 +1357,8 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 		this.draggedElement = null;
 		(this as any)._dropTarget = null;
 		document.body.removeClass('wn-dragging');
-		// Clear both CSS classes and inline styles
-		this.modalEl.querySelectorAll('.drag-over').forEach(e => {
-			e.removeClass('drag-over');
-		});
-		this.modalEl.querySelectorAll('.wn-group-header, .wn-suggestion-item').forEach(e => {
-			(e as HTMLElement).style.boxShadow = '';
+		this.modalEl.querySelectorAll('.drop-target-above, .drop-target-below, .drag-over').forEach(e => {
+			e.removeClass('drop-target-above', 'drop-target-below', 'drag-over');
 		});
 	}
 
@@ -1530,9 +1504,6 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 			// Add "(empty)" text
 			const emptyIndicator = el.createSpan('wn-group-empty-indicator');
 			emptyIndicator.textContent = '(empty)';
-			emptyIndicator.style.opacity = '0.5';
-			emptyIndicator.style.fontStyle = 'italic';
-			emptyIndicator.style.marginLeft = '8px';
 			return;
 		}
 
@@ -1596,23 +1567,12 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 		el.addEventListener('mouseup', preventSelectionInRenameMode, true);
 		el.addEventListener('click', preventSelectionInRenameMode, true);
 
-		// ─────────────────────────────────────────────────────────────────
-		// Inline structural styles (theme-proof)
-		// ─────────────────────────────────────────────────────────────────
-		el.style.position   = 'relative';
-		el.style.padding    = '5px 75px 5px 38px';  // Right padding for 2 buttons (edit + delete)
-		el.style.minHeight  = '28px';
-		el.style.display    = 'flex';
-		el.style.alignItems = 'center';
+		// Structural styles live in styles.css (.wn-switcher-modal .wn-suggestion-item
+		// and the in-group / in-group-last card classes)
 
 		// Apply card styling to all workspaces when groups exist (including "No Group")
 		if (hasNamedGroups) {
 			el.addClass('in-group');
-			el.style.backgroundColor = 'var(--background-secondary)';
-			el.style.borderLeft      = '1px solid var(--background-modifier-border)';
-			el.style.borderRight     = '1px solid var(--background-modifier-border)';
-			el.style.borderRadius    = '0';
-			el.style.margin          = '0';
 
 			// Check if this is the last workspace in the group (for card bottom styling)
 			const useManualOrder  = this.plugin.settings.manualSortOrder;
@@ -1620,9 +1580,6 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 			const isLastInGroup   = groupWorkspaces[groupWorkspaces.length - 1] === workspaceName;
 			if (isLastInGroup) {
 				el.addClass('in-group-last');
-				el.style.borderBottom  = '1px solid var(--background-modifier-border)';
-				el.style.borderRadius  = '0 0 6px 6px';
-				el.style.marginBottom  = '4px';
 			}
 		}
 
@@ -1648,36 +1605,20 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 		const iconColor = workspaceManager.getWorkspaceIconColor(workspaceName);
 
 		const iconSpan = el.createSpan('wn-icon-column');
-		// Inline structural styles (theme-proof, fixed px)
-		iconSpan.style.display        = 'inline-flex';
-		iconSpan.style.alignItems     = 'center';
-		iconSpan.style.justifyContent = 'center';
-		iconSpan.style.width          = '24px';
-		iconSpan.style.marginRight    = '6px';  // Match group header flex gap
-		iconSpan.style.verticalAlign  = 'middle';
 
 		if (icon) {
 			setIcon(iconSpan, icon);
 			if (iconColor) {
-				iconSpan.style.color = iconColor;
+				iconSpan.style.color = iconColor;  // user-chosen color: genuinely dynamic
 			}
 		} else {
 			// Default icon for workspaces without a custom icon
 			setIcon(iconSpan, 'layout-grid');
-			iconSpan.style.opacity = '0.4';
-		}
-
-		// Theme-proof icon SVG size
-		const svg = iconSpan.querySelector('svg');
-		if (svg) {
-			(svg as SVGElement).style.width  = '16px';
-			(svg as SVGElement).style.height = '16px';
+			iconSpan.addClass('is-default');
 		}
 
 		const textSpan = el.createSpan('wn-name-text');
 		textSpan.textContent = textContent;
-		// Inline structural style (theme-proof)
-		textSpan.style.display = 'inline-block';
 
 		// Apply name styling
 		const nameStyle = workspaceManager.getWorkspaceNameStyle(workspaceName);
@@ -1692,26 +1633,14 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 			// Structural emphasis (bar + fill) only when the setting is on; the
 			// checkmark is added regardless.
 			if (this.plugin.settings.highlightActiveWorkspace) {
+				// Opaque base + accent gradient and the bar come from the
+				// .is-active CSS rule (styles.css)
 				el.addClass('is-active');
-				// Keep an opaque base (so the row doesn't go see-through under the
-				// transparent-modal setting) and layer the accent tint over it via
-				// a flat gradient. Beats the card's inline background-color; the
-				// accent bar comes from the .is-active CSS class.
-				el.style.backgroundColor = 'var(--background-secondary)';
-				el.style.backgroundImage = 'linear-gradient(var(--wn-active-fill, hsla(var(--interactive-accent-hsl), 0.12)), var(--wn-active-fill, hsla(var(--interactive-accent-hsl), 0.12)))';
 			}
 
 			const activeCheck = el.createSpan('wn-active-check');
 			setIcon(activeCheck, 'check');
 			activeCheck.setAttribute('aria-label', 'Current workspace');
-			// Inline structural styles (theme-proof), matching the row buttons
-			activeCheck.style.position  = 'absolute';
-			activeCheck.style.top       = '50%';
-			activeCheck.style.transform = 'translateY(-50%)';
-			activeCheck.style.right     = '56px';
-			activeCheck.style.display   = 'inline-flex';
-			activeCheck.style.alignItems = 'center';
-			activeCheck.style.color     = 'var(--wn-checkmark, var(--text-accent))';
 		}
 
 		// Create delete button (styling in styles.css: .wn-row-action-btn)

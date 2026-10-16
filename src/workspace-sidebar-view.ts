@@ -324,7 +324,7 @@ export class WorkspaceNavigatorView extends ItemView {
 			if (iconColor) iconSpan.style.color = iconColor;
 		} else {
 			setIcon(iconSpan, 'folder');
-			iconSpan.style.opacity = '0.4';
+			iconSpan.addClass('is-default');
 		}
 
 		// Group name
@@ -468,7 +468,7 @@ export class WorkspaceNavigatorView extends ItemView {
 		} else {
 			// Default icon for workspaces without a custom icon
 			setIcon(iconSpan, 'layout-dashboard');
-			iconSpan.style.opacity = '0.4';
+			iconSpan.addClass('is-default');
 		}
 
 		// Name
