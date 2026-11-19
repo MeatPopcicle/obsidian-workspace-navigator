@@ -1605,7 +1605,7 @@ body.wn-hide-guides .wn-sidebar-file-item::before {
 	width: 100%;
 }
 
-.wn-pinned-view-row .setting-item-control input[type='text'] {
+.wn-pinned-view-row .setting-item-control select:first-child {
 	flex: 1 1 auto;
 }
 

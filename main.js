@@ -180,6 +180,7 @@ var WorkspaceNavigatorSettingTab = class extends import_obsidian3.PluginSettingT
     this.plugin = plugin;
   }
   display() {
+    var _a, _b, _c, _d;
     const { containerEl } = this;
     containerEl.empty();
     containerEl.addClass("wn-root");
@@ -244,11 +245,26 @@ var WorkspaceNavigatorSettingTab = class extends import_obsidian3.PluginSettingT
       await this.plugin.saveSettings();
       this.display();
     }));
+    const fileViewTypes = new Set(
+      Object.values((_b = (_a = this.app.viewRegistry) == null ? void 0 : _a.typeByExtension) != null ? _b : {})
+    );
+    fileViewTypes.add("release-notes");
+    const pinnableTypes = Object.keys((_d = (_c = this.app.viewRegistry) == null ? void 0 : _c.viewByType) != null ? _d : {}).filter((t) => !fileViewTypes.has(t)).sort();
     this.plugin.settings.pinnedViews.forEach((pin, index) => {
-      const row = new import_obsidian3.Setting(workspaces).addText((text) => text.setPlaceholder("View type, e.g. tms-period-view").setValue(pin.viewType).onChange(async (value) => {
-        pin.viewType = value.trim();
-        await this.plugin.saveSettings();
-      })).addDropdown((dropdown) => dropdown.addOption("right", "Right sidebar").addOption("left", "Left sidebar").setValue(pin.side).onChange(async (value) => {
+      const row = new import_obsidian3.Setting(workspaces).addDropdown((dropdown) => {
+        dropdown.addOption("", "(choose a view)");
+        for (const t of pinnableTypes) {
+          dropdown.addOption(t, t);
+        }
+        if (pin.viewType && !pinnableTypes.includes(pin.viewType)) {
+          dropdown.addOption(pin.viewType, `${pin.viewType} (not loaded)`);
+        }
+        dropdown.setValue(pin.viewType);
+        dropdown.onChange(async (value) => {
+          pin.viewType = value;
+          await this.plugin.saveSettings();
+        });
+      }).addDropdown((dropdown) => dropdown.addOption("right", "Right sidebar").addOption("left", "Left sidebar").setValue(pin.side).onChange(async (value) => {
         pin.side = value;
         await this.plugin.saveSettings();
       })).addExtraButton((button) => button.setIcon("trash-2").setTooltip("Remove this pinned view").onClick(async () => {
@@ -358,35 +374,35 @@ var WorkspaceNavigatorSettingTab = class extends import_obsidian3.PluginSettingT
     const api = section("Local API (automation)", true);
     const apiDependentRefs = [];
     new import_obsidian3.Setting(api).setName("Enable local HTTP API").setDesc("Loopback-only, token-authed API so external tooling (the bundled MCP server, Claude sessions, scripts) can list, switch, and reveal workspaces. Desktop only.").addToggle((toggle) => toggle.setValue(this.plugin.settings.apiEnabled).onChange(async (value) => {
-      var _a;
+      var _a2;
       this.plugin.settings.apiEnabled = value;
       if (value && !this.plugin.settings.apiToken) {
         this.plugin.settings.apiToken = generateToken();
       }
       await this.plugin.saveSettings();
-      (_a = this.plugin.apiServer) == null ? void 0 : _a.restart();
+      (_a2 = this.plugin.apiServer) == null ? void 0 : _a2.restart();
       for (const s of apiDependentRefs)
         s.settingEl.style.display = value ? "" : "none";
       this.display();
     }));
     apiDependentRefs.push(dependent(
       new import_obsidian3.Setting(api).setName("Port").setDesc("Loopback port for this vault's API. Each vault instance needs its own port.").addText((text) => text.setValue(String(this.plugin.settings.apiPort)).onChange(async (value) => {
-        var _a;
+        var _a2;
         const port = parseInt(value, 10);
         if (!Number.isInteger(port) || port < 1024 || port > 65535)
           return;
         this.plugin.settings.apiPort = port;
         await this.plugin.saveSettings();
-        (_a = this.plugin.apiServer) == null ? void 0 : _a.restart();
+        (_a2 = this.plugin.apiServer) == null ? void 0 : _a2.restart();
       })),
       this.plugin.settings.apiEnabled
     ));
     apiDependentRefs.push(dependent(
       new import_obsidian3.Setting(api).setName("Token").setDesc(this.plugin.settings.apiToken ? `Bearer token for API calls: ${this.plugin.settings.apiToken}` : "Generated when the API is first enabled.").addButton((button) => button.setButtonText("Regenerate").onClick(async () => {
-        var _a;
+        var _a2;
         this.plugin.settings.apiToken = generateToken();
         await this.plugin.saveSettings();
-        (_a = this.plugin.apiServer) == null ? void 0 : _a.restart();
+        (_a2 = this.plugin.apiServer) == null ? void 0 : _a2.restart();
         this.display();
         notify("API token regenerated; update any configured clients");
       })),

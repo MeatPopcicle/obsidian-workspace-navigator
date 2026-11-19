@@ -225,15 +225,34 @@ export class WorkspaceNavigatorSettingTab extends PluginSettingTab {
 					this.display();
 				}));
 
+		// Pinnable view types: everything registered right now, minus the
+		// file-content viewers (anything a file extension maps to is a tab
+		// for opening files, not a sidebar pane) and Obsidian's own
+		// release-notes view. A saved pin whose plugin is currently
+		// disabled stays listed so it is not silently lost.
+		const fileViewTypes = new Set<string>(
+			Object.values((this.app as any).viewRegistry?.typeByExtension ?? {}) as string[]);
+		fileViewTypes.add('release-notes');
+		const pinnableTypes = Object.keys((this.app as any).viewRegistry?.viewByType ?? {})
+			.filter(t => !fileViewTypes.has(t))
+			.sort();
+
 		this.plugin.settings.pinnedViews.forEach((pin, index) => {
 			const row = new Setting(workspaces)
-				.addText(text => text
-					.setPlaceholder('View type, e.g. tms-period-view')
-					.setValue(pin.viewType)
-					.onChange(async (value) => {
-						pin.viewType = value.trim();
+				.addDropdown(dropdown => {
+					dropdown.addOption('', '(choose a view)');
+					for (const t of pinnableTypes) {
+						dropdown.addOption(t, t);
+					}
+					if (pin.viewType && !pinnableTypes.includes(pin.viewType)) {
+						dropdown.addOption(pin.viewType, `${pin.viewType} (not loaded)`);
+					}
+					dropdown.setValue(pin.viewType);
+					dropdown.onChange(async (value) => {
+						pin.viewType = value;
 						await this.plugin.saveSettings();
-					}))
+					});
+				})
 				.addDropdown(dropdown => dropdown
 					.addOption('right', 'Right sidebar')
 					.addOption('left', 'Left sidebar')
