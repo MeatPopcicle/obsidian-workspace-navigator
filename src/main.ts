@@ -3,7 +3,7 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 
 import { Plugin, Notice, setIcon, WorkspaceLeaf, Platform } from 'obsidian';
-import { notify } from './notify';
+import { notify, notifyProgress } from './notify';
 import { WorkspaceNavigatorSettings, DEFAULT_SETTINGS, WorkspaceNavigatorSettingTab } from './settings';
 import { WorkspaceSwitcherModal, WorkspacePickerModal } from './workspace-modal';
 import { WorkspaceManager, WorkspacesStorage } from './workspace-manager';
@@ -94,6 +94,13 @@ export default class WorkspaceNavigator extends Plugin {
 			// Local HTTP API (desktop only, off by default; see settings)
 			this.apiServer = new WnApiServer(this);
 			this.apiServer.start();
+
+			// Pinned sidebar views for the startup layout, which Obsidian's own
+			// workspace.json restored (no workspace switch, so afterWorkspaceLoad
+			// never ran). Persistence rides the normal layout-change auto-save:
+			// the loading flag is not set here, so the add schedules it.
+			this.ensurePinnedViews().catch((err) =>
+				console.error('[Workspace Navigator] Failed to apply pinned views at startup:', err));
 		});
 	}
 
@@ -219,7 +226,14 @@ export default class WorkspaceNavigator extends Plugin {
 
 	async loadSettings() {
 		const data = await this.loadData();
-		this.settings = Object.assign({}, DEFAULT_SETTINGS, data);
+		// Deep-clone the defaults: pinnedViews is a nested structure, and a
+		// shallow merge would alias it into DEFAULT_SETTINGS, so mutations
+		// (settings-tab add/remove) would corrupt the defaults for the rest
+		// of the session.
+		this.settings = Object.assign({}, structuredClone(DEFAULT_SETTINGS), data);
+		if (!Array.isArray(this.settings.pinnedViews)) {
+			this.settings.pinnedViews = [];
+		}
 
 		// Initialize workspace manager with saved storage and debug callback
 		const workspaceStorage: WorkspacesStorage = data?.workspaceStorage || {
@@ -352,6 +366,60 @@ export default class WorkspaceNavigator extends Plugin {
 				}
 				await this.loadWorkspace(prev);
 				notify(`Switched to: ${prev}`, 'success');
+			}
+		});
+
+		// One-pass seeding: visit every workspace so the pinned-view hook in
+		// afterWorkspaceLoad adds and saves the missing leaves, then restore
+		// where the user was. MRU timestamps and the last-workspace toggle
+		// are snapshotted and put back, so the sweep does not scramble them.
+		this.addCommand({
+			id: 'apply-pinned-views-everywhere',
+			name: 'Add pinned views to every workspace',
+			callback: async () => {
+				const pins = this.settings.pinnedViews.filter(p => p.viewType);
+				if (pins.length === 0) {
+					notify('No pinned views configured (Settings → Workspaces)', 'error');
+					return;
+				}
+				const manager = this.workspaceManager;
+				const names = manager.getWorkspaceNames();
+				if (names.length === 0) {
+					notify('No workspaces to visit', 'error');
+					return;
+				}
+				const originalWorkspace = manager.getActiveWorkspace();
+				const originalPrevious  = this.previousWorkspace;
+				const mruSnapshot = new Map<string, number | undefined>(
+					names.map(n => [n, manager.getWorkspace(n)?.metadata?.lastUsedAt]));
+
+				const progress = notifyProgress('Adding pinned views');
+				let visited = 0;
+				try {
+					for (const name of names) {
+						await this.loadWorkspace(name);
+						// afterWorkspaceLoad (ensure + save) runs off the
+						// workspace-open event; give its chain time to settle
+						// before the next switch replaces the layout.
+						await new Promise(resolve => setTimeout(resolve, 250));
+						visited++;
+						progress.update(visited, names.length);
+					}
+				} finally {
+					if (originalWorkspace && manager.hasWorkspace(originalWorkspace)) {
+						await this.loadWorkspace(originalWorkspace);
+						await new Promise(resolve => setTimeout(resolve, 250));
+					}
+					for (const [name, lastUsedAt] of mruSnapshot) {
+						const ws = manager.getWorkspace(name);
+						if (!ws || name === originalWorkspace) continue;
+						if (!ws.metadata) ws.metadata = {};
+						ws.metadata.lastUsedAt = lastUsedAt;
+					}
+					this.previousWorkspace = originalPrevious;
+					await this.saveSettings();
+				}
+				progress.finish(`Pinned views checked in ${visited} workspace${visited === 1 ? '' : 's'}`);
 			}
 		});
 
@@ -837,6 +905,48 @@ export default class WorkspaceNavigator extends Plugin {
 	}
 
 	// ─────────────────────────────────────────────────────────────────
+	// Pinned Sidebar Views
+	// ─────────────────────────────────────────────────────────────────
+
+	/**
+	 * Add every configured pinned view the current layout lacks, as a
+	 * background sidebar tab: no sidebar expand, no focus steal, existing
+	 * tabs untouched. Returns how many leaves were added. A pin whose view
+	 * type has no registered view (its plugin is missing or disabled) is
+	 * skipped — otherwise every workspace would collect a permanent
+	 * "plugin no longer active" placeholder.
+	 */
+	async ensurePinnedViews(): Promise<number> {
+		const pins = this.settings.pinnedViews;
+		if (!pins || pins.length === 0) {
+			return 0;
+		}
+		let added = 0;
+		for (const pin of pins) {
+			if (!pin?.viewType) {
+				continue;
+			}
+			const registered = (this.app as any).viewRegistry?.viewByType?.[pin.viewType];
+			if (!registered) {
+				this.debug(`Pinned view "${pin.viewType}" has no registered view; skipping`);
+				continue;
+			}
+			if (this.app.workspace.getLeavesOfType(pin.viewType).length > 0) {
+				continue;
+			}
+			const leaf = pin.side === 'left'
+				? this.app.workspace.getLeftLeaf(false)
+				: this.app.workspace.getRightLeaf(false);
+			if (!leaf) {
+				continue;
+			}
+			await leaf.setViewState({ type: pin.viewType, active: false });
+			added++;
+		}
+		return added;
+	}
+
+	// ─────────────────────────────────────────────────────────────────
 	// Navigation Layout Memory System
 	// ─────────────────────────────────────────────────────────────────
 
@@ -936,6 +1046,22 @@ export default class WorkspaceNavigator extends Plugin {
 			// follows switches made from anywhere — the switcher modal, the
 			// last-workspace toggle, commands — not just sidebar clicks.
 			this.refreshSidebarView();
+		}
+
+		// Pinned sidebar views: runs after the sidebar-state restore (so a
+		// restored collapse cannot hide the add) and after the loading flag
+		// clears. The explicit save below is the persistence guarantee: the
+		// leaf-add's own layout-change may fire inside the suppressed window.
+		try {
+			const added = await this.ensurePinnedViews();
+			if (added > 0) {
+				await this.saveNavigationLayout(name);
+				await this.workspaceManager.saveWorkspace(name, this.settings.rememberNavigationLayout);
+				await this.saveSettings();
+				this.debug(`Pinned views: added ${added} to "${name}" and saved`);
+			}
+		} catch (err) {
+			console.error('[Workspace Navigator] Failed to apply pinned views:', err);
 		}
 	}
 

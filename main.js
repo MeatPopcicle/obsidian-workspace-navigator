@@ -35,6 +35,22 @@ var PREFIX = { success: "\u2713 ", error: "\u2717 ", info: "" };
 function notify(message, kind = "info") {
   new import_obsidian.Notice(PREFIX[kind] + message, kind === "error" ? 8e3 : 4e3);
 }
+function notifyProgress(label) {
+  const notice = new import_obsidian.Notice(`${label}\u2026`, 0);
+  return {
+    update(done, total) {
+      notice.setMessage(`${label}: ${done}/${total}`);
+    },
+    finish(message) {
+      notice.setMessage(`\u2713 ${message}`);
+      window.setTimeout(() => notice.hide(), 2e3);
+    },
+    fail(message) {
+      notice.setMessage(`\u2717 ${message}`);
+      window.setTimeout(() => notice.hide(), 8e3);
+    }
+  };
+}
 
 // src/settings.ts
 var import_obsidian3 = require("obsidian");
@@ -133,6 +149,7 @@ function createTypedConfirmationDialog(app, config) {
 var DEFAULT_SETTINGS = {
   rememberNavigationLayout: true,
   maintainLayoutAcrossWorkspaces: false,
+  pinnedViews: [],
   showStatusBar: true,
   showGroupInStatusBar: true,
   highlightActiveWorkspace: true,
@@ -221,6 +238,25 @@ var WorkspaceNavigatorSettingTab = class extends import_obsidian3.PluginSettingT
         this.plugin.settings.defaultGroup = value;
         await this.plugin.saveSettings();
       });
+    });
+    new import_obsidian3.Setting(workspaces).setName("Pinned sidebar views").setDesc('Views added to any workspace that loads without them, as a background tab. Existing workspaces pick a pin up when next visited, or all at once via the "Add pinned views to every workspace" command.').addButton((button) => button.setButtonText("Add pinned view").onClick(async () => {
+      this.plugin.settings.pinnedViews.push({ viewType: "", side: "right" });
+      await this.plugin.saveSettings();
+      this.display();
+    }));
+    this.plugin.settings.pinnedViews.forEach((pin, index) => {
+      const row = new import_obsidian3.Setting(workspaces).addText((text) => text.setPlaceholder("View type, e.g. tms-period-view").setValue(pin.viewType).onChange(async (value) => {
+        pin.viewType = value.trim();
+        await this.plugin.saveSettings();
+      })).addDropdown((dropdown) => dropdown.addOption("right", "Right sidebar").addOption("left", "Left sidebar").setValue(pin.side).onChange(async (value) => {
+        pin.side = value;
+        await this.plugin.saveSettings();
+      })).addExtraButton((button) => button.setIcon("trash-2").setTooltip("Remove this pinned view").onClick(async () => {
+        this.plugin.settings.pinnedViews.splice(index, 1);
+        await this.plugin.saveSettings();
+        this.display();
+      }));
+      row.settingEl.addClass("wn-pinned-view-row");
     });
     const appearance = section("Appearance");
     new import_obsidian3.Setting(appearance).setName("Highlight active workspace").setDesc("Emphasize the current workspace in the sidebar and switcher with an accent bar and tinted background. Leaves your custom name colors untouched; the checkmark shows regardless.").addToggle((toggle) => toggle.setValue(this.plugin.settings.highlightActiveWorkspace).onChange(async (value) => {
@@ -6548,6 +6584,7 @@ var WorkspaceNavigator = class extends import_obsidian8.Plugin {
       }
       this.apiServer = new WnApiServer(this);
       this.apiServer.start();
+      this.ensurePinnedViews().catch((err) => console.error("[Workspace Navigator] Failed to apply pinned views at startup:", err));
     });
   }
   async onunload() {
@@ -6646,7 +6683,10 @@ var WorkspaceNavigator = class extends import_obsidian8.Plugin {
   async loadSettings() {
     var _a;
     const data = await this.loadData();
-    this.settings = Object.assign({}, DEFAULT_SETTINGS, data);
+    this.settings = Object.assign({}, structuredClone(DEFAULT_SETTINGS), data);
+    if (!Array.isArray(this.settings.pinnedViews)) {
+      this.settings.pinnedViews = [];
+    }
     const workspaceStorage = (data == null ? void 0 : data.workspaceStorage) || {
       workspaces: {},
       activeWorkspace: null,
@@ -6747,6 +6787,57 @@ var WorkspaceNavigator = class extends import_obsidian8.Plugin {
         }
         await this.loadWorkspace(prev);
         notify(`Switched to: ${prev}`, "success");
+      }
+    });
+    this.addCommand({
+      id: "apply-pinned-views-everywhere",
+      name: "Add pinned views to every workspace",
+      callback: async () => {
+        const pins = this.settings.pinnedViews.filter((p) => p.viewType);
+        if (pins.length === 0) {
+          notify("No pinned views configured (Settings \u2192 Workspaces)", "error");
+          return;
+        }
+        const manager = this.workspaceManager;
+        const names = manager.getWorkspaceNames();
+        if (names.length === 0) {
+          notify("No workspaces to visit", "error");
+          return;
+        }
+        const originalWorkspace = manager.getActiveWorkspace();
+        const originalPrevious = this.previousWorkspace;
+        const mruSnapshot = new Map(
+          names.map((n) => {
+            var _a, _b;
+            return [n, (_b = (_a = manager.getWorkspace(n)) == null ? void 0 : _a.metadata) == null ? void 0 : _b.lastUsedAt];
+          })
+        );
+        const progress = notifyProgress("Adding pinned views");
+        let visited = 0;
+        try {
+          for (const name of names) {
+            await this.loadWorkspace(name);
+            await new Promise((resolve) => setTimeout(resolve, 250));
+            visited++;
+            progress.update(visited, names.length);
+          }
+        } finally {
+          if (originalWorkspace && manager.hasWorkspace(originalWorkspace)) {
+            await this.loadWorkspace(originalWorkspace);
+            await new Promise((resolve) => setTimeout(resolve, 250));
+          }
+          for (const [name, lastUsedAt] of mruSnapshot) {
+            const ws = manager.getWorkspace(name);
+            if (!ws || name === originalWorkspace)
+              continue;
+            if (!ws.metadata)
+              ws.metadata = {};
+            ws.metadata.lastUsedAt = lastUsedAt;
+          }
+          this.previousWorkspace = originalPrevious;
+          await this.saveSettings();
+        }
+        progress.finish(`Pinned views checked in ${visited} workspace${visited === 1 ? "" : "s"}`);
       }
     });
     this.addCommand({
@@ -7167,6 +7258,45 @@ ${JSON.stringify(layout, null, 2)}
     }, 2e3);
   }
   // ─────────────────────────────────────────────────────────────────
+  // Pinned Sidebar Views
+  // ─────────────────────────────────────────────────────────────────
+  /**
+   * Add every configured pinned view the current layout lacks, as a
+   * background sidebar tab: no sidebar expand, no focus steal, existing
+   * tabs untouched. Returns how many leaves were added. A pin whose view
+   * type has no registered view (its plugin is missing or disabled) is
+   * skipped — otherwise every workspace would collect a permanent
+   * "plugin no longer active" placeholder.
+   */
+  async ensurePinnedViews() {
+    var _a, _b;
+    const pins = this.settings.pinnedViews;
+    if (!pins || pins.length === 0) {
+      return 0;
+    }
+    let added = 0;
+    for (const pin of pins) {
+      if (!(pin == null ? void 0 : pin.viewType)) {
+        continue;
+      }
+      const registered = (_b = (_a = this.app.viewRegistry) == null ? void 0 : _a.viewByType) == null ? void 0 : _b[pin.viewType];
+      if (!registered) {
+        this.debug(`Pinned view "${pin.viewType}" has no registered view; skipping`);
+        continue;
+      }
+      if (this.app.workspace.getLeavesOfType(pin.viewType).length > 0) {
+        continue;
+      }
+      const leaf = pin.side === "left" ? this.app.workspace.getLeftLeaf(false) : this.app.workspace.getRightLeaf(false);
+      if (!leaf) {
+        continue;
+      }
+      await leaf.setViewState({ type: pin.viewType, active: false });
+      added++;
+    }
+    return added;
+  }
+  // ─────────────────────────────────────────────────────────────────
   // Navigation Layout Memory System
   // ─────────────────────────────────────────────────────────────────
   /**
@@ -7242,6 +7372,17 @@ ${JSON.stringify(layout, null, 2)}
       this.updateStatusBar();
       this.updateWorkspaceDataAttribute(name);
       this.refreshSidebarView();
+    }
+    try {
+      const added = await this.ensurePinnedViews();
+      if (added > 0) {
+        await this.saveNavigationLayout(name);
+        await this.workspaceManager.saveWorkspace(name, this.settings.rememberNavigationLayout);
+        await this.saveSettings();
+        this.debug(`Pinned views: added ${added} to "${name}" and saved`);
+      }
+    } catch (err) {
+      console.error("[Workspace Navigator] Failed to apply pinned views:", err);
     }
   }
   /**

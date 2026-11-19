@@ -11,10 +11,19 @@ import { createConfirmationDialog, createTypedConfirmationDialog } from './confi
 // Settings Interface
 // ───────────────────────────────────────────────────────────────────────────────
 
+/** A view the user wants present in every workspace's sidebar. */
+export interface PinnedView {
+	viewType: string;
+	side:     'left' | 'right';
+}
+
 export interface WorkspaceNavigatorSettings {
 	// Navigation layout memory behavior
 	rememberNavigationLayout:        boolean;
 	maintainLayoutAcrossWorkspaces:  boolean;
+
+	// Views added to any workspace that loads without them
+	pinnedViews:                     PinnedView[];
 
 	// UI preferences
 	showStatusBar:                   boolean;
@@ -52,6 +61,7 @@ export interface WorkspaceNavigatorSettings {
 export const DEFAULT_SETTINGS: WorkspaceNavigatorSettings = {
 	rememberNavigationLayout:        true,
 	maintainLayoutAcrossWorkspaces:  false,
+	pinnedViews:                     [],
 	showStatusBar:                   true,
 	showGroupInStatusBar:            true,
 	highlightActiveWorkspace:        true,
@@ -203,6 +213,45 @@ export class WorkspaceNavigatorSettingTab extends PluginSettingTab {
 					await this.plugin.saveSettings();
 				});
 			});
+
+		new Setting(workspaces)
+			.setName('Pinned sidebar views')
+			.setDesc('Views added to any workspace that loads without them, as a background tab. Existing workspaces pick a pin up when next visited, or all at once via the "Add pinned views to every workspace" command.')
+			.addButton(button => button
+				.setButtonText('Add pinned view')
+				.onClick(async () => {
+					this.plugin.settings.pinnedViews.push({ viewType: '', side: 'right' });
+					await this.plugin.saveSettings();
+					this.display();
+				}));
+
+		this.plugin.settings.pinnedViews.forEach((pin, index) => {
+			const row = new Setting(workspaces)
+				.addText(text => text
+					.setPlaceholder('View type, e.g. tms-period-view')
+					.setValue(pin.viewType)
+					.onChange(async (value) => {
+						pin.viewType = value.trim();
+						await this.plugin.saveSettings();
+					}))
+				.addDropdown(dropdown => dropdown
+					.addOption('right', 'Right sidebar')
+					.addOption('left', 'Left sidebar')
+					.setValue(pin.side)
+					.onChange(async (value) => {
+						pin.side = value as PinnedView['side'];
+						await this.plugin.saveSettings();
+					}))
+				.addExtraButton(button => button
+					.setIcon('trash-2')
+					.setTooltip('Remove this pinned view')
+					.onClick(async () => {
+						this.plugin.settings.pinnedViews.splice(index, 1);
+						await this.plugin.saveSettings();
+						this.display();
+					}));
+			row.settingEl.addClass('wn-pinned-view-row');
+		});
 
 		// ── Appearance ───────────────────────────────────────────────────
 		const appearance = section('Appearance');
