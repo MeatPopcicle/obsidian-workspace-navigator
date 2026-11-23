@@ -1691,6 +1691,10 @@ body.wn-hide-guides .wn-sidebar-file-item::before {
 	border-radius: var(--wn-radius-m);
 	background: var(--background-primary);
 	color: var(--text-normal);
+	/* The reading font, as in the reference (its .mls scope sets --font-text).
+	   Without this a notice takes the interface font, which under this theme
+	   is a monospace face and made the notices read as plain Obsidian ones. */
+	font-family: var(--font-text);
 	font-size: var(--font-ui-small);
 	box-shadow: 0 8px 24px var(--background-modifier-box-shadow);
 }
