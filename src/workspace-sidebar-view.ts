@@ -3,10 +3,11 @@
 // Tree view in left sidebar showing all workspaces organized by groups
 // ═══════════════════════════════════════════════════════════════════════════════
 
-import { ItemView, WorkspaceLeaf, Menu, setIcon, Notice } from 'obsidian';
+import { ItemView, WorkspaceLeaf, Menu, setIcon } from 'obsidian';
 import { notify } from './notify';
 import WorkspaceNavigator from './main';
-import { WorkspaceStyleModal, WorkspaceStyleResult, GroupStylePickerModal, GroupStyleResult } from './workspace-modal';
+import { WorkspaceStyleModal, WorkspaceStyleResult, GroupStylePickerModal } from './workspace-modal';
+import { leafFilePath } from './workspace-manager';
 import { createConfirmationDialog } from './confirm-modal';
 
 // ───────────────────────────────────────────────────────────────────────────────
@@ -682,7 +683,7 @@ export class WorkspaceNavigatorView extends ItemView {
 					// silently undoes the removal.
 					if (workspaceName === workspaceManager.getActiveWorkspace()) {
 						this.plugin.app.workspace.iterateAllLeaves((leaf) => {
-							if ((leaf.view as any)?.file?.path === filePath) {
+							if (leafFilePath(leaf) === filePath) {
 								leaf.detach();
 							}
 						});

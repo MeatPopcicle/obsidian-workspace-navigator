@@ -1,4 +1,4 @@
-import { App, Notice } from 'obsidian';
+import { App, WorkspaceLeaf } from 'obsidian';
 import { notify } from './notify';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -62,6 +62,18 @@ class WorkspaceLogger {
 }
 
 let globalLogger: WorkspaceLogger | null = null;
+
+/**
+ * Path of the file a live leaf shows, or null. A background tab holds a
+ * deferred placeholder view until it is first shown, and that view has no
+ * `file`, so fall back to the leaf's saved view state.
+ */
+export function leafFilePath(leaf: WorkspaceLeaf): string | null {
+	const viaView = (leaf.view as any)?.file?.path;
+	if (typeof viaView === 'string') return viaView;
+	const viaState = (leaf.getViewState()?.state as any)?.file;
+	return typeof viaState === 'string' ? viaState : null;
+}
 
 /**
  * Interface for a saved workspace
@@ -397,8 +409,15 @@ export class WorkspaceManager {
 	/**
 	 * Rename a group (updates all workspaces and transfers style data)
 	 */
-	renameGroup(oldName: string, newName: string): void {
-		if (!oldName || !newName || oldName === newName) return;
+	renameGroup(oldName: string, newName: string): boolean {
+		if (!oldName || !newName || oldName === newName) return false;
+
+		// Refuse to rename onto an existing group: the move below would merge
+		// the two and overwrite the target's styling with no way back.
+		if (this.getGroups().includes(newName)) {
+			notify(`Group "${newName}" already exists`, 'error');
+			return false;
+		}
 
 		// Update all workspaces in this group
 		for (const workspaceName of this.getWorkspacesByGroup(oldName)) {
@@ -438,6 +457,7 @@ export class WorkspaceManager {
 				delete map[oldName];
 			}
 		}
+		return true;
 	}
 
 	/**
@@ -506,6 +526,18 @@ export class WorkspaceManager {
 			});
 			removed += this.storage.groupOrder.length - cleaned.length;
 			this.storage.groupOrder = cleaned;
+		}
+
+		// Drop manual workspace orders keyed by a group that no longer exists,
+		// and names of deleted workspaces inside the surviving ones.
+		if (this.storage.workspaceOrder) {
+			for (const key of Object.keys(this.storage.workspaceOrder)) {
+				if (key !== this.getOrderKey(null) && !valid.has(key)) {
+					delete this.storage.workspaceOrder[key];
+					removed++;
+				}
+			}
+			this.cleanupWorkspaceOrder();
 		}
 
 		return removed;
@@ -983,7 +1015,9 @@ export class WorkspaceManager {
 		try {
 			// Get current layout from Obsidian
 			const layout = this.app.workspace.getLayout();
-			this.logger.log(`- Layout captured (${JSON.stringify(layout).length} bytes)`);
+			if (this.debugEnabled()) {
+				this.logger.log(`- Layout captured (${JSON.stringify(layout).length} bytes)`);
+			}
 
 			// Optionally get folder expansion state
 			let folderExpandState = undefined;
@@ -1025,8 +1059,10 @@ export class WorkspaceManager {
 					}
 				}
 
-				this.logger.log(`- Folder state captured:`);
-				this.logger.log(`\`\`\`json\n${JSON.stringify(folderExpandState, null, 2)}\n\`\`\``);
+				if (this.debugEnabled()) {
+					this.logger.log(`- Folder state captured:`);
+					this.logger.log(`\`\`\`json\n${JSON.stringify(folderExpandState, null, 2)}\n\`\`\``);
+				}
 			} else {
 				this.logger.log(`- Folder state NOT saved (saveFolderState=false)`);
 			}
@@ -1087,8 +1123,10 @@ export class WorkspaceManager {
 			// (changeLayout will rebuild file explorer and read from localStorage)
 			if (restoreFolderState) {
 				if (workspace.folderExpandState) {
-					this.logger.log(`- Restoring folder state to localStorage:`);
-					this.logger.log(`\`\`\`json\n${JSON.stringify(workspace.folderExpandState, null, 2)}\n\`\`\``);
+					if (this.debugEnabled()) {
+						this.logger.log(`- Restoring folder state to localStorage:`);
+						this.logger.log(`\`\`\`json\n${JSON.stringify(workspace.folderExpandState, null, 2)}\n\`\`\``);
+					}
 					await this.app.saveLocalStorage('file-explorer-unfold', workspace.folderExpandState);
 				} else {
 					// Clear folder state if workspace has none saved
@@ -1186,6 +1224,13 @@ export class WorkspaceManager {
 
 		delete this.storage.workspaces[name];
 		this.invalidateNameCache();
+
+		// Drop the name from every manual order so no stale entry lingers
+		if (this.storage.workspaceOrder) {
+			for (const key of Object.keys(this.storage.workspaceOrder)) {
+				this.storage.workspaceOrder[key] = this.storage.workspaceOrder[key].filter(n => n !== name);
+			}
+		}
 
 		// If this was the active workspace, clear it
 		if (this.storage.activeWorkspace === name) {
@@ -1344,17 +1389,19 @@ export class WorkspaceManager {
 				}
 			}
 
-			// Traverse main area
-			if (node.main) {
-				traverse(node.main);
-			}
-
-			// Traverse left/right sidebars
-			if (node.left) traverse(node.left);
-			if (node.right) traverse(node.right);
 		};
 
-		traverse(layout);
+		// Only the main area and popout windows hold open files. The sidebars
+		// are deliberately skipped: backlinks, outline and outgoing-links panes
+		// store the note they follow in the same `file` field, and counting
+		// them listed notes that are not open as tabs (and let "remove file"
+		// strip the pane itself out of a saved sidebar).
+		if (layout && (layout.main || layout.floating)) {
+			traverse(layout.main);
+			traverse(layout.floating);
+		} else {
+			traverse(layout);
+		}
 		return files;
 	}
 
@@ -1551,7 +1598,9 @@ export class WorkspaceManager {
 			}
 		};
 
-		for (const region of ['main', 'left', 'right'] as const) {
+		// Main area and popout windows only; sidebar panes are never "open
+		// files" (see getOpenFilesInLayout).
+		for (const region of ['main', 'floating'] as const) {
 			const root = workspace.layout[region];
 			if (!root) continue;
 
@@ -1639,9 +1688,8 @@ export class WorkspaceManager {
 			return true;
 		}
 
-		// Try sidebars
-		if (workspace.layout.left && reorderInNode(workspace.layout.left)) return true;
-		if (workspace.layout.right && reorderInNode(workspace.layout.right)) return true;
+		// Popout windows
+		if (workspace.layout.floating && reorderInNode(workspace.layout.floating)) return true;
 
 		return false;
 	}
@@ -1723,7 +1771,11 @@ export class WorkspaceManager {
 				const existingNames = Object.keys(this.storage.workspaces);
 				this.logger.log(`- Overwrite mode: clearing ${existingNames.length} existing workspaces`);
 				this.storage.workspaces = {};
-				// Don't clear activeWorkspace yet - we'll set it to first imported workspace
+				this.invalidateNameCache();
+				// Nothing on screen corresponds to a stored workspace any more.
+				// Leaving a name active would let the next auto-save write the
+				// current screen over a just-imported layout of the same name.
+				this.storage.activeWorkspace = null;
 
 				// Clearing workspaces orphans their group/order/style data; prune it
 				// so the imported set starts from a clean slate.
@@ -1782,11 +1834,10 @@ export class WorkspaceManager {
 			this.logger.log(`- Skipped:  ${result.skipped.length}`);
 			this.logger.log(`- Failed:   ${result.failed.length}`);
 
-			// Set first imported workspace as active if we imported any
-			if (result.imported.length > 0) {
-				this.storage.activeWorkspace = result.imported[0];
-				this.logger.log(`- Set active workspace to: "${result.imported[0]}"`);
-			}
+			// The active workspace is deliberately left alone: an imported
+			// layout has not been loaded, so marking it active would make the
+			// next auto-save overwrite it with whatever is on screen.
+			this.invalidateNameCache();
 
 			await this.logger.save();
 

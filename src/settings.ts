@@ -2,7 +2,7 @@
 // SETTINGS CONFIGURATION
 // ═══════════════════════════════════════════════════════════════════════════════
 
-import { App, PluginSettingTab, Setting, Notice } from 'obsidian';
+import { App, PluginSettingTab, Setting } from 'obsidian';
 import { notify } from './notify';
 import WorkspaceNavigator from './main';
 import { createConfirmationDialog, createTypedConfirmationDialog } from './confirm-modal';
@@ -99,6 +99,10 @@ function generateToken(): string {
 
 export class WorkspaceNavigatorSettingTab extends PluginSettingTab {
 	plugin: WorkspaceNavigator;
+	// Which sections the user has open, by title. display() rebuilds the whole
+	// tab, and without this every rebuild snapped the sections back to their
+	// defaults (rulebook section 4).
+	private sectionOpen: Map<string, boolean> = new Map();
 
 	constructor(app: App, plugin: WorkspaceNavigator) {
 		super(app, plugin);
@@ -114,7 +118,8 @@ export class WorkspaceNavigatorSettingTab extends PluginSettingTab {
 		// append Settings into. Top sections start open; advanced ones collapsed.
 		const section = (title: string, collapsed = false): HTMLElement => {
 			const details = containerEl.createEl('details', { cls: 'wn-settings-section' });
-			if (!collapsed) details.setAttribute('open', '');
+			if (this.sectionOpen.get(title) ?? !collapsed) details.setAttribute('open', '');
+			details.addEventListener('toggle', () => this.sectionOpen.set(title, details.open));
 			details.createEl('summary', { cls: 'wn-settings-summary', text: title });
 			return details.createDiv('wn-settings-body');
 		};
@@ -558,8 +563,12 @@ export class WorkspaceNavigatorSettingTab extends PluginSettingTab {
 						text:    'This will restore all plugin settings to their defaults. Your workspaces, groups, and styles are kept. This cannot be undone.',
 						cta:     'Reset',
 						onAccept: async () => {
-							Object.assign(this.plugin.settings, DEFAULT_SETTINGS);
+							// Deep-clone: a shallow assign would alias pinnedViews into
+							// DEFAULT_SETTINGS, and later edits would corrupt the defaults.
+							Object.assign(this.plugin.settings, structuredClone(DEFAULT_SETTINGS));
 							await this.plugin.saveSettings();
+							// apiEnabled and the token just changed; stop the server
+							this.plugin.apiServer?.restart();
 							this.plugin.updateStatusBar();
 							this.plugin.refreshSidebarView();
 							this.display();  // re-render the tab with default values

@@ -2,12 +2,12 @@
 // WORKSPACE SWITCHER MODAL
 // ═══════════════════════════════════════════════════════════════════════════════
 
-import { App, FuzzySuggestModal, FuzzyMatch, Notice, Scope, Modal, Setting, setIcon } from 'obsidian';
+import { App, FuzzySuggestModal, FuzzyMatch, Scope, Modal, Setting, setIcon } from 'obsidian';
 import { notify } from './notify';
 import WorkspaceNavigator from './main';
 import { createConfirmationDialog } from './confirm-modal';
 import { createPopper, Instance as PopperInstance } from '@popperjs/core';
-import { renderGroupHeader, setGroupDropTarget, setGroupDragging, GroupHeaderConfig } from './group-header';
+import { renderGroupHeader, setGroupDragging, GroupHeaderConfig } from './group-header';
 
 // ───────────────────────────────────────────────────────────────────────────────
 // Obsidian private FuzzySuggestModal internals
@@ -1912,6 +1912,14 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 
 			const workspaceManager = this.plugin.getWorkspaceManager();
 
+			// Refuse an existing name: either path below would merge the two
+			// groups and overwrite the target's styling.
+			if (workspaceManager.getGroups().includes(newName)) {
+				notify(`Group "${newName}" already exists`, 'error');
+				textSpan.textContent = displayName;
+				return;
+			}
+
 			if (isNoGroup) {
 				// Naming "No Group" - assign all ungrouped workspaces to new group
 				const ungrouped = workspaceManager.getWorkspacesByGroup(null);
@@ -2008,8 +2016,9 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 
 			// Handle rename / naming "No Group"
 			if (result.newName) {
-				// Check if new group name already exists (unless naming "No Group")
-				if (!isNoGroup && workspaceManager.getGroups().includes(result.newName)) {
+				// Refuse an existing name in both cases: naming "No Group" onto
+				// an existing group would merge into it and overwrite its styling.
+				if (result.newName !== groupName && workspaceManager.getGroups().includes(result.newName)) {
 					notify(`Group "${result.newName}" already exists`, 'error');
 					return;
 				}
@@ -2048,36 +2057,11 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 					finalGroupName = result.newName;
 					notify(`Created group "${result.newName}" with ${ungrouped.length} workspace(s)`, 'success');
 				} else if (result.newName !== groupName) {
-					// Normal rename
-					const workspacesInGroup = workspaceManager.getWorkspacesByGroup(groupName);
-					for (const workspace of workspacesInGroup) {
-						workspaceManager.setWorkspaceGroup(workspace, result.newName);
-					}
-
-					// Migrate group styling to new name
-					const icon      = workspaceManager.getGroupIcon(groupName);
-					const iconColor = workspaceManager.getGroupIconColor(groupName);
-					const color     = workspaceManager.getGroupColor(groupName);
-					const bold      = workspaceManager.getGroupBold(groupName);
-					const italic    = workspaceManager.getGroupItalic(groupName);
-					const collapsed = workspaceManager.isGroupCollapsed(groupName);
-
-					// Clear old group styling
-					workspaceManager.setGroupIcon(groupName, null);
-					workspaceManager.setGroupIconColor(groupName, null);
-					workspaceManager.setGroupColor(groupName, null);
-					workspaceManager.setGroupBold(groupName, false);
-					workspaceManager.setGroupItalic(groupName, false);
-					workspaceManager.setGroupCollapsed(groupName, false);
-
-					// Apply to new name (will be overwritten by result values below)
-					if (icon) workspaceManager.setGroupIcon(result.newName, icon);
-					if (iconColor) workspaceManager.setGroupIconColor(result.newName, iconColor);
-					if (color) workspaceManager.setGroupColor(result.newName, color);
-					if (bold) workspaceManager.setGroupBold(result.newName, true);
-					if (italic) workspaceManager.setGroupItalic(result.newName, true);
-					if (collapsed) workspaceManager.setGroupCollapsed(result.newName, true);
-
+					// Normal rename, through the manager so the manual group
+					// order and the group's workspace order move with it. The
+					// hand-rolled copy that used to live here left the old name
+					// behind in groupOrder as an empty ghost group.
+					if (!workspaceManager.renameGroup(groupName, result.newName)) return;
 					finalGroupName = result.newName;
 				}
 			}

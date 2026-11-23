@@ -2,11 +2,11 @@
 // WORKSPACE NAVIGATOR PLUGIN
 // ═══════════════════════════════════════════════════════════════════════════════
 
-import { Plugin, Notice, setIcon, WorkspaceLeaf, Platform } from 'obsidian';
+import { Plugin, setIcon, TFile, WorkspaceLeaf, Platform } from 'obsidian';
 import { notify, notifyProgress } from './notify';
 import { WorkspaceNavigatorSettings, DEFAULT_SETTINGS, WorkspaceNavigatorSettingTab } from './settings';
 import { WorkspaceSwitcherModal, WorkspacePickerModal } from './workspace-modal';
-import { WorkspaceManager, WorkspacesStorage } from './workspace-manager';
+import { WorkspaceManager, WorkspacesStorage, leafFilePath } from './workspace-manager';
 import { createConfirmationDialog } from './confirm-modal';
 import { WorkspaceNavigatorView, VIEW_TYPE_WORKSPACE_NAVIGATOR } from './workspace-sidebar-view';
 import { WnApiServer } from './http-api';
@@ -39,7 +39,7 @@ export default class WorkspaceNavigator extends Plugin {
 	previousWorkspace:           string | null = null;  // for the "switch to last workspace" toggle
 	autoSaveTimeout:             NodeJS.Timeout | null = null;
 	private saveQueue:           Promise<void> = Promise.resolve();
-	private workspaceCommandIds: Set<string> = new Set();
+	private workspaceCommands:   Map<string, string> = new Map();  // command id -> workspace name
 
 	// ─────────────────────────────────────────────────────────────────
 	// Debug Logging
@@ -256,10 +256,12 @@ export default class WorkspaceNavigator extends Plugin {
 		}
 
 		// Log what we loaded to file
+		if (this.settings.debugMode) {
 		this.workspaceManager.logger.log(`[loadSettings] data?.workspaceStorage exists: ${!!data?.workspaceStorage}`);
 		this.workspaceManager.logger.log(`[loadSettings] data?.workspaceStorage?.groupOrder: ${JSON.stringify(data?.workspaceStorage?.groupOrder)}`);
 		this.workspaceManager.logger.log(`[loadSettings] workspaceStorage.groupOrder: ${JSON.stringify(workspaceStorage.groupOrder)}`);
 		this.workspaceManager.logger.log(`[loadSettings] workspaceStorage.groupIcons: ${JSON.stringify(workspaceStorage.groupIcons)}`);
+		}
 		await this.workspaceManager.saveLog();
 
 		// Restore navigation layouts from saved data
@@ -723,7 +725,11 @@ export default class WorkspaceNavigator extends Plugin {
 	registerFileMenu() {
 		// Add "Send to workspace" submenu to file tab context menu
 		this.registerEvent(
-			this.app.workspace.on('file-menu', (menu, file, source, leaf) => {
+			this.app.workspace.on('file-menu', (menu, file, _source, leaf) => {
+				// Files only: the menu also fires for folders, and a folder
+				// sent to a workspace became a broken markdown tab.
+				if (!(file instanceof TFile)) return;
+
 				// Only show if we have other workspaces to send to
 				const activeWorkspace = this.workspaceManager.getActiveWorkspace();
 				const otherWorkspaces = this.workspaceManager.getWorkspaceNames()
@@ -805,7 +811,7 @@ export default class WorkspaceNavigator extends Plugin {
 			const commandId = `switch-to-workspace-${name.toLowerCase().replace(/[^a-z0-9]/g, '-')}`;
 
 			// Skip if already registered
-			if (this.workspaceCommandIds.has(commandId)) {
+			if (this.workspaceCommands.has(commandId)) {
 				continue;
 			}
 
@@ -813,12 +819,13 @@ export default class WorkspaceNavigator extends Plugin {
 				id:   commandId,
 				name: `Switch to workspace: ${name}`,
 				callback: async () => {
-					await this.loadWorkspace(name);
-					notify(`Switched to workspace: ${name}`, 'success');
+					if (await this.loadWorkspace(name)) {
+						notify(`Switched to workspace: ${name}`, 'success');
+					}
 				}
 			});
 
-			this.workspaceCommandIds.add(commandId);
+			this.workspaceCommands.set(commandId, name);
 		}
 	}
 
@@ -826,9 +833,15 @@ export default class WorkspaceNavigator extends Plugin {
 	 * Refresh workspace commands (call when workspaces are added/renamed/deleted)
 	 */
 	refreshWorkspaceCommands() {
-		// Note: Obsidian doesn't provide a way to remove commands at runtime
-		// New workspaces will get commands added, but removed/renamed ones
-		// will have orphaned commands until plugin reload
+		// Remove the commands of workspaces that no longer exist (deleted or
+		// renamed away), then add any that are missing. A hotkey the user
+		// bound to a command is stored by id and survives the removal.
+		for (const [commandId, name] of this.workspaceCommands) {
+			if (!this.workspaceManager.hasWorkspace(name)) {
+				this.removeCommand(commandId);
+				this.workspaceCommands.delete(commandId);
+			}
+		}
 		this.registerWorkspaceCommands();
 	}
 
@@ -887,6 +900,13 @@ export default class WorkspaceNavigator extends Plugin {
 			// workspace (and, via its set-active side effect, steal activation).
 			// Found live by the CDP suite: teardown-deleted verification
 			// workspaces kept resurrecting ~2s after the run.
+			this.autoSaveTimeout = null;
+			// A switch is in flight: the layout on screen is half-built and
+			// the active name still points at the workspace being left, so a
+			// save now would write the wrong layout under it.
+			if (this.isLoadingWorkspace) {
+				return;
+			}
 			const current = this.workspaceManager.getActiveWorkspace();
 			if (!current || !this.workspaceManager.hasWorkspace(current)) {
 				return;
@@ -1028,8 +1048,14 @@ export default class WorkspaceNavigator extends Plugin {
 	// Workspace Loading Hooks
 	// ─────────────────────────────────────────────────────────────────
 
-	async beforeWorkspaceLoad(name: string) {
+	beforeWorkspaceLoad() {
 		this.isLoadingWorkspace = true;
+		// Drop any pending layout-change save: it was scheduled for the
+		// workspace being left and must not fire against the incoming layout.
+		if (this.autoSaveTimeout) {
+			clearTimeout(this.autoSaveTimeout);
+			this.autoSaveTimeout = null;
+		}
 	}
 
 	async afterWorkspaceLoad(name: string) {
@@ -1083,7 +1109,15 @@ export default class WorkspaceNavigator extends Plugin {
 	/**
 	 * Public method to load a workspace with navigation handling
 	 */
-	async loadWorkspace(name: string) {
+	async loadWorkspace(name: string): Promise<boolean> {
+		// Refuse a missing workspace up front. The manager returns quietly for
+		// one without firing workspace-open, which is the only thing that
+		// clears the loading flag, so auto-save stayed off for the session.
+		if (!this.workspaceManager.hasWorkspace(name)) {
+			notify(`Workspace "${name}" not found`, 'error');
+			return false;
+		}
+
 		const restoreFolderState = this.settings.rememberNavigationLayout &&
 		                           !this.settings.maintainLayoutAcrossWorkspaces;
 
@@ -1094,7 +1128,7 @@ export default class WorkspaceNavigator extends Plugin {
 			this.previousWorkspace = outgoing;
 		}
 
-		this.beforeWorkspaceLoad(name);
+		this.beforeWorkspaceLoad();
 		try {
 			await this.workspaceManager.loadWorkspace(name, restoreFolderState);
 		} catch (err) {
@@ -1104,6 +1138,7 @@ export default class WorkspaceNavigator extends Plugin {
 			throw err;
 		}
 		await this.saveSettings(); // Save after loading
+		return true;
 	}
 
 	/**
@@ -1116,7 +1151,7 @@ export default class WorkspaceNavigator extends Plugin {
 	 * when nothing was.
 	 */
 	async sendFileToWorkspace(targetWorkspace: string, filePath: string, leaf: WorkspaceLeaf | null, andSwitch: boolean): Promise<void> {
-		if (!this.app.vault.getAbstractFileByPath(filePath)) {
+		if (!(this.app.vault.getAbstractFileByPath(filePath) instanceof TFile)) {
 			notify(`File not found: ${filePath}`, 'error');
 			return;
 		}
@@ -1212,7 +1247,7 @@ export default class WorkspaceNavigator extends Plugin {
 		// layout has one; otherwise open it in the active leaf.
 		let leaf: WorkspaceLeaf | null = null;
 		this.app.workspace.iterateAllLeaves((l) => {
-			if (!leaf && (l.view as any)?.file?.path === filePath) leaf = l;
+			if (!leaf && leafFilePath(l) === filePath) leaf = l;
 		});
 		if (leaf) {
 			this.app.workspace.revealLeaf(leaf);
@@ -1343,16 +1378,16 @@ export default class WorkspaceNavigator extends Plugin {
 
 		// Iterate through all leaves
 		this.app.workspace.iterateAllLeaves((leaf: any) => {
-			// Only process markdown leaves with a file
-			const file = leaf.view?.file;
-			if (!file) return;
+			// Only process leaves showing a file (background tabs included)
+			const path = leafFilePath(leaf);
+			if (!path) return;
 
 			const tabHeader = leaf.tabHeaderEl;
 			if (!tabHeader) return;
 
 			// Check if this file is open in other workspaces
 			const otherWorkspaces = this.workspaceManager.getWorkspacesWithFile(
-				file.path,
+				path,
 				activeWorkspace
 			);
 

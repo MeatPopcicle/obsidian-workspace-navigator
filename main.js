@@ -177,6 +177,10 @@ function generateToken() {
 var WorkspaceNavigatorSettingTab = class extends import_obsidian3.PluginSettingTab {
   constructor(app, plugin) {
     super(app, plugin);
+    // Which sections the user has open, by title. display() rebuilds the whole
+    // tab, and without this every rebuild snapped the sections back to their
+    // defaults (rulebook section 4).
+    this.sectionOpen = /* @__PURE__ */ new Map();
     this.plugin = plugin;
   }
   display() {
@@ -185,9 +189,11 @@ var WorkspaceNavigatorSettingTab = class extends import_obsidian3.PluginSettingT
     containerEl.empty();
     containerEl.addClass("wn-root");
     const section = (title, collapsed = false) => {
+      var _a2;
       const details = containerEl.createEl("details", { cls: "wn-settings-section" });
-      if (!collapsed)
+      if ((_a2 = this.sectionOpen.get(title)) != null ? _a2 : !collapsed)
         details.setAttribute("open", "");
+      details.addEventListener("toggle", () => this.sectionOpen.set(title, details.open));
       details.createEl("summary", { cls: "wn-settings-summary", text: title });
       return details.createDiv("wn-settings-body");
     };
@@ -437,8 +443,10 @@ var WorkspaceNavigatorSettingTab = class extends import_obsidian3.PluginSettingT
         text: "This will restore all plugin settings to their defaults. Your workspaces, groups, and styles are kept. This cannot be undone.",
         cta: "Reset",
         onAccept: async () => {
-          Object.assign(this.plugin.settings, DEFAULT_SETTINGS);
+          var _a2;
+          Object.assign(this.plugin.settings, structuredClone(DEFAULT_SETTINGS));
           await this.plugin.saveSettings();
+          (_a2 = this.plugin.apiServer) == null ? void 0 : _a2.restart();
           this.plugin.updateStatusBar();
           this.plugin.refreshSidebarView();
           this.display();
@@ -471,7 +479,7 @@ var WorkspaceNavigatorSettingTab = class extends import_obsidian3.PluginSettingT
 // src/workspace-modal.ts
 var import_obsidian5 = require("obsidian");
 
-// node_modules/@popperjs/core/lib/enums.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/enums.js
 var top = "top";
 var bottom = "bottom";
 var right = "right";
@@ -501,12 +509,12 @@ var write = "write";
 var afterWrite = "afterWrite";
 var modifierPhases = [beforeRead, read, afterRead, beforeMain, main, afterMain, beforeWrite, write, afterWrite];
 
-// node_modules/@popperjs/core/lib/dom-utils/getNodeName.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/dom-utils/getNodeName.js
 function getNodeName(element) {
   return element ? (element.nodeName || "").toLowerCase() : null;
 }
 
-// node_modules/@popperjs/core/lib/dom-utils/getWindow.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/dom-utils/getWindow.js
 function getWindow(node) {
   if (node == null) {
     return window;
@@ -518,7 +526,7 @@ function getWindow(node) {
   return node;
 }
 
-// node_modules/@popperjs/core/lib/dom-utils/instanceOf.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/dom-utils/instanceOf.js
 function isElement(node) {
   var OwnElement = getWindow(node).Element;
   return node instanceof OwnElement || node instanceof Element;
@@ -535,7 +543,7 @@ function isShadowRoot(node) {
   return node instanceof OwnElement || node instanceof ShadowRoot;
 }
 
-// node_modules/@popperjs/core/lib/modifiers/applyStyles.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/modifiers/applyStyles.js
 function applyStyles(_ref) {
   var state = _ref.state;
   Object.keys(state.elements).forEach(function(name) {
@@ -603,17 +611,17 @@ var applyStyles_default = {
   requires: ["computeStyles"]
 };
 
-// node_modules/@popperjs/core/lib/utils/getBasePlacement.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/utils/getBasePlacement.js
 function getBasePlacement(placement) {
   return placement.split("-")[0];
 }
 
-// node_modules/@popperjs/core/lib/utils/math.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/utils/math.js
 var max = Math.max;
 var min = Math.min;
 var round = Math.round;
 
-// node_modules/@popperjs/core/lib/utils/userAgent.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/utils/userAgent.js
 function getUAString() {
   var uaData = navigator.userAgentData;
   if (uaData != null && uaData.brands && Array.isArray(uaData.brands)) {
@@ -624,12 +632,12 @@ function getUAString() {
   return navigator.userAgent;
 }
 
-// node_modules/@popperjs/core/lib/dom-utils/isLayoutViewport.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/dom-utils/isLayoutViewport.js
 function isLayoutViewport() {
   return !/^((?!chrome|android).)*safari/i.test(getUAString());
 }
 
-// node_modules/@popperjs/core/lib/dom-utils/getBoundingClientRect.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/dom-utils/getBoundingClientRect.js
 function getBoundingClientRect(element, includeScale, isFixedStrategy) {
   if (includeScale === void 0) {
     includeScale = false;
@@ -662,7 +670,7 @@ function getBoundingClientRect(element, includeScale, isFixedStrategy) {
   };
 }
 
-// node_modules/@popperjs/core/lib/dom-utils/getLayoutRect.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/dom-utils/getLayoutRect.js
 function getLayoutRect(element) {
   var clientRect = getBoundingClientRect(element);
   var width = element.offsetWidth;
@@ -681,7 +689,7 @@ function getLayoutRect(element) {
   };
 }
 
-// node_modules/@popperjs/core/lib/dom-utils/contains.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/dom-utils/contains.js
 function contains(parent, child) {
   var rootNode = child.getRootNode && child.getRootNode();
   if (parent.contains(child)) {
@@ -698,17 +706,17 @@ function contains(parent, child) {
   return false;
 }
 
-// node_modules/@popperjs/core/lib/dom-utils/getComputedStyle.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/dom-utils/getComputedStyle.js
 function getComputedStyle(element) {
   return getWindow(element).getComputedStyle(element);
 }
 
-// node_modules/@popperjs/core/lib/dom-utils/isTableElement.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/dom-utils/isTableElement.js
 function isTableElement(element) {
   return ["table", "td", "th"].indexOf(getNodeName(element)) >= 0;
 }
 
-// node_modules/@popperjs/core/lib/dom-utils/getDocumentElement.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/dom-utils/getDocumentElement.js
 function getDocumentElement(element) {
   return ((isElement(element) ? element.ownerDocument : (
     // $FlowFixMe[prop-missing]
@@ -716,7 +724,7 @@ function getDocumentElement(element) {
   )) || window.document).documentElement;
 }
 
-// node_modules/@popperjs/core/lib/dom-utils/getParentNode.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/dom-utils/getParentNode.js
 function getParentNode(element) {
   if (getNodeName(element) === "html") {
     return element;
@@ -733,7 +741,7 @@ function getParentNode(element) {
   );
 }
 
-// node_modules/@popperjs/core/lib/dom-utils/getOffsetParent.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/dom-utils/getOffsetParent.js
 function getTrueOffsetParent(element) {
   if (!isHTMLElement(element) || // https://github.com/popperjs/popper-core/issues/837
   getComputedStyle(element).position === "fixed") {
@@ -776,12 +784,12 @@ function getOffsetParent(element) {
   return offsetParent || getContainingBlock(element) || window2;
 }
 
-// node_modules/@popperjs/core/lib/utils/getMainAxisFromPlacement.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/utils/getMainAxisFromPlacement.js
 function getMainAxisFromPlacement(placement) {
   return ["top", "bottom"].indexOf(placement) >= 0 ? "x" : "y";
 }
 
-// node_modules/@popperjs/core/lib/utils/within.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/utils/within.js
 function within(min2, value, max2) {
   return max(min2, min(value, max2));
 }
@@ -790,7 +798,7 @@ function withinMaxClamp(min2, value, max2) {
   return v > max2 ? max2 : v;
 }
 
-// node_modules/@popperjs/core/lib/utils/getFreshSideObject.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/utils/getFreshSideObject.js
 function getFreshSideObject() {
   return {
     top: 0,
@@ -800,12 +808,12 @@ function getFreshSideObject() {
   };
 }
 
-// node_modules/@popperjs/core/lib/utils/mergePaddingObject.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/utils/mergePaddingObject.js
 function mergePaddingObject(paddingObject) {
   return Object.assign({}, getFreshSideObject(), paddingObject);
 }
 
-// node_modules/@popperjs/core/lib/utils/expandToHashMap.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/utils/expandToHashMap.js
 function expandToHashMap(value, keys) {
   return keys.reduce(function(hashMap, key) {
     hashMap[key] = value;
@@ -813,7 +821,7 @@ function expandToHashMap(value, keys) {
   }, {});
 }
 
-// node_modules/@popperjs/core/lib/modifiers/arrow.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/modifiers/arrow.js
 var toPaddingObject = function toPaddingObject2(padding, state) {
   padding = typeof padding === "function" ? padding(Object.assign({}, state.rects, {
     placement: state.placement
@@ -875,12 +883,12 @@ var arrow_default = {
   requiresIfExists: ["preventOverflow"]
 };
 
-// node_modules/@popperjs/core/lib/utils/getVariation.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/utils/getVariation.js
 function getVariation(placement) {
   return placement.split("-")[1];
 }
 
-// node_modules/@popperjs/core/lib/modifiers/computeStyles.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/modifiers/computeStyles.js
 var unsetSides = {
   top: "auto",
   right: "auto",
@@ -1001,7 +1009,7 @@ var computeStyles_default = {
   data: {}
 };
 
-// node_modules/@popperjs/core/lib/modifiers/eventListeners.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/modifiers/eventListeners.js
 var passive = {
   passive: true
 };
@@ -1039,7 +1047,7 @@ var eventListeners_default = {
   data: {}
 };
 
-// node_modules/@popperjs/core/lib/utils/getOppositePlacement.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/utils/getOppositePlacement.js
 var hash = {
   left: "right",
   right: "left",
@@ -1052,7 +1060,7 @@ function getOppositePlacement(placement) {
   });
 }
 
-// node_modules/@popperjs/core/lib/utils/getOppositeVariationPlacement.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/utils/getOppositeVariationPlacement.js
 var hash2 = {
   start: "end",
   end: "start"
@@ -1063,7 +1071,7 @@ function getOppositeVariationPlacement(placement) {
   });
 }
 
-// node_modules/@popperjs/core/lib/dom-utils/getWindowScroll.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/dom-utils/getWindowScroll.js
 function getWindowScroll(node) {
   var win = getWindow(node);
   var scrollLeft = win.pageXOffset;
@@ -1074,12 +1082,12 @@ function getWindowScroll(node) {
   };
 }
 
-// node_modules/@popperjs/core/lib/dom-utils/getWindowScrollBarX.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/dom-utils/getWindowScrollBarX.js
 function getWindowScrollBarX(element) {
   return getBoundingClientRect(getDocumentElement(element)).left + getWindowScroll(element).scrollLeft;
 }
 
-// node_modules/@popperjs/core/lib/dom-utils/getViewportRect.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/dom-utils/getViewportRect.js
 function getViewportRect(element, strategy) {
   var win = getWindow(element);
   var html = getDocumentElement(element);
@@ -1105,7 +1113,7 @@ function getViewportRect(element, strategy) {
   };
 }
 
-// node_modules/@popperjs/core/lib/dom-utils/getDocumentRect.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/dom-utils/getDocumentRect.js
 function getDocumentRect(element) {
   var _element$ownerDocumen;
   var html = getDocumentElement(element);
@@ -1126,13 +1134,13 @@ function getDocumentRect(element) {
   };
 }
 
-// node_modules/@popperjs/core/lib/dom-utils/isScrollParent.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/dom-utils/isScrollParent.js
 function isScrollParent(element) {
   var _getComputedStyle = getComputedStyle(element), overflow = _getComputedStyle.overflow, overflowX = _getComputedStyle.overflowX, overflowY = _getComputedStyle.overflowY;
   return /auto|scroll|overlay|hidden/.test(overflow + overflowY + overflowX);
 }
 
-// node_modules/@popperjs/core/lib/dom-utils/getScrollParent.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/dom-utils/getScrollParent.js
 function getScrollParent(node) {
   if (["html", "body", "#document"].indexOf(getNodeName(node)) >= 0) {
     return node.ownerDocument.body;
@@ -1143,7 +1151,7 @@ function getScrollParent(node) {
   return getScrollParent(getParentNode(node));
 }
 
-// node_modules/@popperjs/core/lib/dom-utils/listScrollParents.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/dom-utils/listScrollParents.js
 function listScrollParents(element, list) {
   var _element$ownerDocumen;
   if (list === void 0) {
@@ -1160,7 +1168,7 @@ function listScrollParents(element, list) {
   );
 }
 
-// node_modules/@popperjs/core/lib/utils/rectToClientRect.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/utils/rectToClientRect.js
 function rectToClientRect(rect) {
   return Object.assign({}, rect, {
     left: rect.x,
@@ -1170,7 +1178,7 @@ function rectToClientRect(rect) {
   });
 }
 
-// node_modules/@popperjs/core/lib/dom-utils/getClippingRect.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/dom-utils/getClippingRect.js
 function getInnerBoundingClientRect(element, strategy) {
   var rect = getBoundingClientRect(element, false, strategy === "fixed");
   rect.top = rect.top + element.clientTop;
@@ -1216,7 +1224,7 @@ function getClippingRect(element, boundary, rootBoundary, strategy) {
   return clippingRect;
 }
 
-// node_modules/@popperjs/core/lib/utils/computeOffsets.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/utils/computeOffsets.js
 function computeOffsets(_ref) {
   var reference2 = _ref.reference, element = _ref.element, placement = _ref.placement;
   var basePlacement = placement ? getBasePlacement(placement) : null;
@@ -1271,7 +1279,7 @@ function computeOffsets(_ref) {
   return offsets;
 }
 
-// node_modules/@popperjs/core/lib/utils/detectOverflow.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/utils/detectOverflow.js
 function detectOverflow(state, options) {
   if (options === void 0) {
     options = {};
@@ -1309,7 +1317,7 @@ function detectOverflow(state, options) {
   return overflowOffsets;
 }
 
-// node_modules/@popperjs/core/lib/utils/computeAutoPlacement.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/utils/computeAutoPlacement.js
 function computeAutoPlacement(state, options) {
   if (options === void 0) {
     options = {};
@@ -1339,7 +1347,7 @@ function computeAutoPlacement(state, options) {
   });
 }
 
-// node_modules/@popperjs/core/lib/modifiers/flip.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/modifiers/flip.js
 function getExpandedFallbackPlacements(placement) {
   if (getBasePlacement(placement) === auto) {
     return [];
@@ -1445,7 +1453,7 @@ var flip_default = {
   }
 };
 
-// node_modules/@popperjs/core/lib/modifiers/hide.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/modifiers/hide.js
 function getSideOffsets(overflow, rect, preventedOffsets) {
   if (preventedOffsets === void 0) {
     preventedOffsets = {
@@ -1499,7 +1507,7 @@ var hide_default = {
   fn: hide
 };
 
-// node_modules/@popperjs/core/lib/modifiers/offset.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/modifiers/offset.js
 function distanceAndSkiddingToXY(placement, rects, offset2) {
   var basePlacement = getBasePlacement(placement);
   var invertDistance = [left, top].indexOf(basePlacement) >= 0 ? -1 : 1;
@@ -1538,7 +1546,7 @@ var offset_default = {
   fn: offset
 };
 
-// node_modules/@popperjs/core/lib/modifiers/popperOffsets.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/modifiers/popperOffsets.js
 function popperOffsets(_ref) {
   var state = _ref.state, name = _ref.name;
   state.modifiersData[name] = computeOffsets({
@@ -1556,12 +1564,12 @@ var popperOffsets_default = {
   data: {}
 };
 
-// node_modules/@popperjs/core/lib/utils/getAltAxis.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/utils/getAltAxis.js
 function getAltAxis(axis) {
   return axis === "x" ? "y" : "x";
 }
 
-// node_modules/@popperjs/core/lib/modifiers/preventOverflow.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/modifiers/preventOverflow.js
 function preventOverflow(_ref) {
   var state = _ref.state, options = _ref.options, name = _ref.name;
   var _options$mainAxis = options.mainAxis, checkMainAxis = _options$mainAxis === void 0 ? true : _options$mainAxis, _options$altAxis = options.altAxis, checkAltAxis = _options$altAxis === void 0 ? false : _options$altAxis, boundary = options.boundary, rootBoundary = options.rootBoundary, altBoundary = options.altBoundary, padding = options.padding, _options$tether = options.tether, tether = _options$tether === void 0 ? true : _options$tether, _options$tetherOffset = options.tetherOffset, tetherOffset = _options$tetherOffset === void 0 ? 0 : _options$tetherOffset;
@@ -1654,7 +1662,7 @@ var preventOverflow_default = {
   requiresIfExists: ["offset"]
 };
 
-// node_modules/@popperjs/core/lib/dom-utils/getHTMLElementScroll.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/dom-utils/getHTMLElementScroll.js
 function getHTMLElementScroll(element) {
   return {
     scrollLeft: element.scrollLeft,
@@ -1662,7 +1670,7 @@ function getHTMLElementScroll(element) {
   };
 }
 
-// node_modules/@popperjs/core/lib/dom-utils/getNodeScroll.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/dom-utils/getNodeScroll.js
 function getNodeScroll(node) {
   if (node === getWindow(node) || !isHTMLElement(node)) {
     return getWindowScroll(node);
@@ -1671,7 +1679,7 @@ function getNodeScroll(node) {
   }
 }
 
-// node_modules/@popperjs/core/lib/dom-utils/getCompositeRect.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/dom-utils/getCompositeRect.js
 function isElementScaled(element) {
   var rect = element.getBoundingClientRect();
   var scaleX = round(rect.width) / element.offsetWidth || 1;
@@ -1715,7 +1723,7 @@ function getCompositeRect(elementOrVirtualElement, offsetParent, isFixed) {
   };
 }
 
-// node_modules/@popperjs/core/lib/utils/orderModifiers.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/utils/orderModifiers.js
 function order(modifiers) {
   var map = /* @__PURE__ */ new Map();
   var visited = /* @__PURE__ */ new Set();
@@ -1752,7 +1760,7 @@ function orderModifiers(modifiers) {
   }, []);
 }
 
-// node_modules/@popperjs/core/lib/utils/debounce.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/utils/debounce.js
 function debounce(fn2) {
   var pending;
   return function() {
@@ -1768,7 +1776,7 @@ function debounce(fn2) {
   };
 }
 
-// node_modules/@popperjs/core/lib/utils/mergeByName.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/utils/mergeByName.js
 function mergeByName(modifiers) {
   var merged = modifiers.reduce(function(merged2, current) {
     var existing = merged2[current.name];
@@ -1783,7 +1791,7 @@ function mergeByName(modifiers) {
   });
 }
 
-// node_modules/@popperjs/core/lib/createPopper.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/createPopper.js
 var DEFAULT_OPTIONS = {
   placement: "bottom",
   modifiers: [],
@@ -1923,7 +1931,7 @@ function popperGenerator(generatorOptions) {
   };
 }
 
-// node_modules/@popperjs/core/lib/popper.js
+// ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/popper.js
 var defaultModifiers = [eventListeners_default, popperOffsets_default, computeStyles_default, applyStyles_default, offset_default, flip_default, preventOverflow_default, arrow_default, hide_default];
 var createPopper = /* @__PURE__ */ popperGenerator({
   defaultModifiers
@@ -3509,6 +3517,11 @@ var WorkspaceSwitcherModal = class extends import_obsidian5.FuzzySuggestModal {
         return;
       }
       const workspaceManager = this.plugin.getWorkspaceManager();
+      if (workspaceManager.getGroups().includes(newName)) {
+        notify(`Group "${newName}" already exists`, "error");
+        textSpan.textContent = displayName;
+        return;
+      }
       if (isNoGroup) {
         const ungrouped = workspaceManager.getWorkspacesByGroup(null);
         for (const workspace of ungrouped) {
@@ -3579,7 +3592,7 @@ var WorkspaceSwitcherModal = class extends import_obsidian5.FuzzySuggestModal {
       const isNoGroup = groupName === "\0nogroup";
       let finalGroupName = groupName;
       if (result.newName) {
-        if (!isNoGroup && workspaceManager.getGroups().includes(result.newName)) {
+        if (result.newName !== groupName && workspaceManager.getGroups().includes(result.newName)) {
           notify(`Group "${result.newName}" already exists`, "error");
           return;
         }
@@ -3615,34 +3628,8 @@ var WorkspaceSwitcherModal = class extends import_obsidian5.FuzzySuggestModal {
           finalGroupName = result.newName;
           notify(`Created group "${result.newName}" with ${ungrouped.length} workspace(s)`, "success");
         } else if (result.newName !== groupName) {
-          const workspacesInGroup = workspaceManager.getWorkspacesByGroup(groupName);
-          for (const workspace of workspacesInGroup) {
-            workspaceManager.setWorkspaceGroup(workspace, result.newName);
-          }
-          const icon = workspaceManager.getGroupIcon(groupName);
-          const iconColor = workspaceManager.getGroupIconColor(groupName);
-          const color = workspaceManager.getGroupColor(groupName);
-          const bold = workspaceManager.getGroupBold(groupName);
-          const italic = workspaceManager.getGroupItalic(groupName);
-          const collapsed = workspaceManager.isGroupCollapsed(groupName);
-          workspaceManager.setGroupIcon(groupName, null);
-          workspaceManager.setGroupIconColor(groupName, null);
-          workspaceManager.setGroupColor(groupName, null);
-          workspaceManager.setGroupBold(groupName, false);
-          workspaceManager.setGroupItalic(groupName, false);
-          workspaceManager.setGroupCollapsed(groupName, false);
-          if (icon)
-            workspaceManager.setGroupIcon(result.newName, icon);
-          if (iconColor)
-            workspaceManager.setGroupIconColor(result.newName, iconColor);
-          if (color)
-            workspaceManager.setGroupColor(result.newName, color);
-          if (bold)
-            workspaceManager.setGroupBold(result.newName, true);
-          if (italic)
-            workspaceManager.setGroupItalic(result.newName, true);
-          if (collapsed)
-            workspaceManager.setGroupCollapsed(result.newName, true);
+          if (!workspaceManager.renameGroup(groupName, result.newName))
+            return;
           finalGroupName = result.newName;
         }
       }
@@ -3911,6 +3898,14 @@ var WorkspaceLogger = class {
   }
 };
 var globalLogger = null;
+function leafFilePath(leaf) {
+  var _a, _b, _c, _d;
+  const viaView = (_b = (_a = leaf.view) == null ? void 0 : _a.file) == null ? void 0 : _b.path;
+  if (typeof viaView === "string")
+    return viaView;
+  const viaState = (_d = (_c = leaf.getViewState()) == null ? void 0 : _c.state) == null ? void 0 : _d.file;
+  return typeof viaState === "string" ? viaState : null;
+}
 var _WorkspaceManager = class _WorkspaceManager {
   constructor(app, initialStorage, debugEnabled) {
     this.sortedNamesCache = null;
@@ -4127,7 +4122,11 @@ var _WorkspaceManager = class _WorkspaceManager {
    */
   renameGroup(oldName, newName) {
     if (!oldName || !newName || oldName === newName)
-      return;
+      return false;
+    if (this.getGroups().includes(newName)) {
+      notify(`Group "${newName}" already exists`, "error");
+      return false;
+    }
     for (const workspaceName of this.getWorkspacesByGroup(oldName)) {
       this.setWorkspaceGroup(workspaceName, newName);
     }
@@ -4151,6 +4150,7 @@ var _WorkspaceManager = class _WorkspaceManager {
         delete map[oldName];
       }
     }
+    return true;
   }
   /**
    * Delete a group entirely. Single source of truth for group deletion so
@@ -4206,6 +4206,15 @@ var _WorkspaceManager = class _WorkspaceManager {
       });
       removed += this.storage.groupOrder.length - cleaned.length;
       this.storage.groupOrder = cleaned;
+    }
+    if (this.storage.workspaceOrder) {
+      for (const key of Object.keys(this.storage.workspaceOrder)) {
+        if (key !== this.getOrderKey(null) && !valid.has(key)) {
+          delete this.storage.workspaceOrder[key];
+          removed++;
+        }
+      }
+      this.cleanupWorkspaceOrder();
     }
     return removed;
   }
@@ -4605,7 +4614,9 @@ var _WorkspaceManager = class _WorkspaceManager {
     }
     try {
       const layout = this.app.workspace.getLayout();
-      this.logger.log(`- Layout captured (${JSON.stringify(layout).length} bytes)`);
+      if (this.debugEnabled()) {
+        this.logger.log(`- Layout captured (${JSON.stringify(layout).length} bytes)`);
+      }
       let folderExpandState = void 0;
       if (saveFolderState) {
         folderExpandState = await this.app.loadLocalStorage("file-explorer-unfold");
@@ -4639,10 +4650,12 @@ var _WorkspaceManager = class _WorkspaceManager {
             }
           }
         }
-        this.logger.log(`- Folder state captured:`);
-        this.logger.log(`\`\`\`json
+        if (this.debugEnabled()) {
+          this.logger.log(`- Folder state captured:`);
+          this.logger.log(`\`\`\`json
 ${JSON.stringify(folderExpandState, null, 2)}
 \`\`\``);
+        }
       } else {
         this.logger.log(`- Folder state NOT saved (saveFolderState=false)`);
       }
@@ -4692,10 +4705,12 @@ ${error.stack}
       this.logger.log(`- Has folder state: ${!!workspace.folderExpandState}`);
       if (restoreFolderState) {
         if (workspace.folderExpandState) {
-          this.logger.log(`- Restoring folder state to localStorage:`);
-          this.logger.log(`\`\`\`json
+          if (this.debugEnabled()) {
+            this.logger.log(`- Restoring folder state to localStorage:`);
+            this.logger.log(`\`\`\`json
 ${JSON.stringify(workspace.folderExpandState, null, 2)}
 \`\`\``);
+          }
           await this.app.saveLocalStorage("file-explorer-unfold", workspace.folderExpandState);
         } else {
           this.logger.log(`- Clearing folder state (workspace has no saved state)`);
@@ -4779,6 +4794,11 @@ ${error.stack}
     }
     delete this.storage.workspaces[name];
     this.invalidateNameCache();
+    if (this.storage.workspaceOrder) {
+      for (const key of Object.keys(this.storage.workspaceOrder)) {
+        this.storage.workspaceOrder[key] = this.storage.workspaceOrder[key].filter((n) => n !== name);
+      }
+    }
     if (this.storage.activeWorkspace === name) {
       this.storage.activeWorkspace = null;
       this.logger.log(`- Cleared active workspace`);
@@ -4901,15 +4921,13 @@ ${error.stack}
           traverse(child);
         }
       }
-      if (node.main) {
-        traverse(node.main);
-      }
-      if (node.left)
-        traverse(node.left);
-      if (node.right)
-        traverse(node.right);
     };
-    traverse(layout);
+    if (layout && (layout.main || layout.floating)) {
+      traverse(layout.main);
+      traverse(layout.floating);
+    } else {
+      traverse(layout);
+    }
     return files;
   }
   /**
@@ -5093,7 +5111,7 @@ ${error.stack}
         }
       }
     };
-    for (const region of ["main", "left", "right"]) {
+    for (const region of ["main", "floating"]) {
       const root = workspace.layout[region];
       if (!root)
         continue;
@@ -5161,9 +5179,7 @@ ${error.stack}
       this.logger.log(`Reordered file "${filePath}" ${insertBefore ? "before" : "after"} "${targetFilePath}" in workspace "${workspaceName}"`);
       return true;
     }
-    if (workspace.layout.left && reorderInNode(workspace.layout.left))
-      return true;
-    if (workspace.layout.right && reorderInNode(workspace.layout.right))
+    if (workspace.layout.floating && reorderInNode(workspace.layout.floating))
       return true;
     return false;
   }
@@ -5225,6 +5241,8 @@ ${JSON.stringify(Object.keys(coreData.workspaces || {}), null, 2)}
         const existingNames = Object.keys(this.storage.workspaces);
         this.logger.log(`- Overwrite mode: clearing ${existingNames.length} existing workspaces`);
         this.storage.workspaces = {};
+        this.invalidateNameCache();
+        this.storage.activeWorkspace = null;
         this.pruneOrphanedGroupData();
         this.cleanupWorkspaceOrder();
       }
@@ -5267,10 +5285,7 @@ ${JSON.stringify(Object.keys(coreData.workspaces || {}), null, 2)}
       this.logger.log(`- Imported: ${result.imported.length}`);
       this.logger.log(`- Skipped:  ${result.skipped.length}`);
       this.logger.log(`- Failed:   ${result.failed.length}`);
-      if (result.imported.length > 0) {
-        this.storage.activeWorkspace = result.imported[0];
-        this.logger.log(`- Set active workspace to: "${result.imported[0]}"`);
-      }
+      this.invalidateNameCache();
       await this.logger.save();
     } catch (err) {
       this.logger.log(`\u274C ERROR reading workspaces.json: ${err}`);
@@ -5777,8 +5792,7 @@ var WorkspaceNavigatorView = class extends import_obsidian6.ItemView {
         workspaceManager.removeFileFromWorkspace(workspaceName, filePath);
         if (workspaceName === workspaceManager.getActiveWorkspace()) {
           this.plugin.app.workspace.iterateAllLeaves((leaf) => {
-            var _a, _b;
-            if (((_b = (_a = leaf.view) == null ? void 0 : _a.file) == null ? void 0 : _b.path) === filePath) {
+            if (leafFilePath(leaf) === filePath) {
               leaf.detach();
             }
           });
@@ -6565,8 +6579,9 @@ var WorkspaceNavigator = class extends import_obsidian8.Plugin {
     // for the "switch to last workspace" toggle
     this.autoSaveTimeout = null;
     this.saveQueue = Promise.resolve();
-    this.workspaceCommandIds = /* @__PURE__ */ new Set();
+    this.workspaceCommands = /* @__PURE__ */ new Map();
   }
+  // command id -> workspace name
   // ─────────────────────────────────────────────────────────────────
   // Debug Logging
   // ─────────────────────────────────────────────────────────────────
@@ -6717,10 +6732,12 @@ var WorkspaceNavigator = class extends import_obsidian8.Plugin {
     if (pruned > 0) {
       this.workspaceManager.logger.log(`[loadSettings] Pruned ${pruned} orphaned group data entr(ies)`);
     }
-    this.workspaceManager.logger.log(`[loadSettings] data?.workspaceStorage exists: ${!!(data == null ? void 0 : data.workspaceStorage)}`);
-    this.workspaceManager.logger.log(`[loadSettings] data?.workspaceStorage?.groupOrder: ${JSON.stringify((_a = data == null ? void 0 : data.workspaceStorage) == null ? void 0 : _a.groupOrder)}`);
-    this.workspaceManager.logger.log(`[loadSettings] workspaceStorage.groupOrder: ${JSON.stringify(workspaceStorage.groupOrder)}`);
-    this.workspaceManager.logger.log(`[loadSettings] workspaceStorage.groupIcons: ${JSON.stringify(workspaceStorage.groupIcons)}`);
+    if (this.settings.debugMode) {
+      this.workspaceManager.logger.log(`[loadSettings] data?.workspaceStorage exists: ${!!(data == null ? void 0 : data.workspaceStorage)}`);
+      this.workspaceManager.logger.log(`[loadSettings] data?.workspaceStorage?.groupOrder: ${JSON.stringify((_a = data == null ? void 0 : data.workspaceStorage) == null ? void 0 : _a.groupOrder)}`);
+      this.workspaceManager.logger.log(`[loadSettings] workspaceStorage.groupOrder: ${JSON.stringify(workspaceStorage.groupOrder)}`);
+      this.workspaceManager.logger.log(`[loadSettings] workspaceStorage.groupIcons: ${JSON.stringify(workspaceStorage.groupIcons)}`);
+    }
     await this.workspaceManager.saveLog();
     if (data == null ? void 0 : data.navigationLayouts) {
       this.navigationLayouts = new Map(Object.entries(data.navigationLayouts));
@@ -7143,7 +7160,9 @@ ${JSON.stringify(layout, null, 2)}
   // ─────────────────────────────────────────────────────────────────
   registerFileMenu() {
     this.registerEvent(
-      this.app.workspace.on("file-menu", (menu, file, source, leaf) => {
+      this.app.workspace.on("file-menu", (menu, file, _source, leaf) => {
+        if (!(file instanceof import_obsidian8.TFile))
+          return;
         const activeWorkspace = this.workspaceManager.getActiveWorkspace();
         const otherWorkspaces = this.workspaceManager.getWorkspaceNames().filter((name) => name !== activeWorkspace);
         if (otherWorkspaces.length === 0)
@@ -7203,24 +7222,31 @@ ${JSON.stringify(layout, null, 2)}
     const workspaces = this.workspaceManager.getWorkspaceNames();
     for (const name of workspaces) {
       const commandId = `switch-to-workspace-${name.toLowerCase().replace(/[^a-z0-9]/g, "-")}`;
-      if (this.workspaceCommandIds.has(commandId)) {
+      if (this.workspaceCommands.has(commandId)) {
         continue;
       }
       this.addCommand({
         id: commandId,
         name: `Switch to workspace: ${name}`,
         callback: async () => {
-          await this.loadWorkspace(name);
-          notify(`Switched to workspace: ${name}`, "success");
+          if (await this.loadWorkspace(name)) {
+            notify(`Switched to workspace: ${name}`, "success");
+          }
         }
       });
-      this.workspaceCommandIds.add(commandId);
+      this.workspaceCommands.set(commandId, name);
     }
   }
   /**
    * Refresh workspace commands (call when workspaces are added/renamed/deleted)
    */
   refreshWorkspaceCommands() {
+    for (const [commandId, name] of this.workspaceCommands) {
+      if (!this.workspaceManager.hasWorkspace(name)) {
+        this.removeCommand(commandId);
+        this.workspaceCommands.delete(commandId);
+      }
+    }
     this.registerWorkspaceCommands();
   }
   // ─────────────────────────────────────────────────────────────────
@@ -7258,6 +7284,10 @@ ${JSON.stringify(layout, null, 2)}
       clearTimeout(this.autoSaveTimeout);
     }
     this.autoSaveTimeout = setTimeout(async () => {
+      this.autoSaveTimeout = null;
+      if (this.isLoadingWorkspace) {
+        return;
+      }
       const current = this.workspaceManager.getActiveWorkspace();
       if (!current || !this.workspaceManager.hasWorkspace(current)) {
         return;
@@ -7377,8 +7407,12 @@ ${JSON.stringify(layout, null, 2)}
   // ─────────────────────────────────────────────────────────────────
   // Workspace Loading Hooks
   // ─────────────────────────────────────────────────────────────────
-  async beforeWorkspaceLoad(name) {
+  beforeWorkspaceLoad() {
     this.isLoadingWorkspace = true;
+    if (this.autoSaveTimeout) {
+      clearTimeout(this.autoSaveTimeout);
+      this.autoSaveTimeout = null;
+    }
   }
   async afterWorkspaceLoad(name) {
     try {
@@ -7418,12 +7452,16 @@ ${JSON.stringify(layout, null, 2)}
    * Public method to load a workspace with navigation handling
    */
   async loadWorkspace(name) {
+    if (!this.workspaceManager.hasWorkspace(name)) {
+      notify(`Workspace "${name}" not found`, "error");
+      return false;
+    }
     const restoreFolderState = this.settings.rememberNavigationLayout && !this.settings.maintainLayoutAcrossWorkspaces;
     const outgoing = this.workspaceManager.getActiveWorkspace();
     if (outgoing && outgoing !== name) {
       this.previousWorkspace = outgoing;
     }
-    this.beforeWorkspaceLoad(name);
+    this.beforeWorkspaceLoad();
     try {
       await this.workspaceManager.loadWorkspace(name, restoreFolderState);
     } catch (err) {
@@ -7431,6 +7469,7 @@ ${JSON.stringify(layout, null, 2)}
       throw err;
     }
     await this.saveSettings();
+    return true;
   }
   /**
    * Shared send-a-file-to-another-workspace implementation for the command
@@ -7443,7 +7482,7 @@ ${JSON.stringify(layout, null, 2)}
    */
   async sendFileToWorkspace(targetWorkspace, filePath, leaf, andSwitch) {
     var _a, _b;
-    if (!this.app.vault.getAbstractFileByPath(filePath)) {
+    if (!(this.app.vault.getAbstractFileByPath(filePath) instanceof import_obsidian8.TFile)) {
       notify(`File not found: ${filePath}`, "error");
       return;
     }
@@ -7520,8 +7559,7 @@ ${JSON.stringify(layout, null, 2)}
     }
     let leaf = null;
     this.app.workspace.iterateAllLeaves((l) => {
-      var _a, _b;
-      if (!leaf && ((_b = (_a = l.view) == null ? void 0 : _a.file) == null ? void 0 : _b.path) === filePath)
+      if (!leaf && leafFilePath(l) === filePath)
         leaf = l;
     });
     if (leaf) {
@@ -7625,15 +7663,14 @@ ${JSON.stringify(layout, null, 2)}
     if (!activeWorkspace)
       return;
     this.app.workspace.iterateAllLeaves((leaf) => {
-      var _a;
-      const file = (_a = leaf.view) == null ? void 0 : _a.file;
-      if (!file)
+      const path = leafFilePath(leaf);
+      if (!path)
         return;
       const tabHeader = leaf.tabHeaderEl;
       if (!tabHeader)
         return;
       const otherWorkspaces = this.workspaceManager.getWorkspacesWithFile(
-        file.path,
+        path,
         activeWorkspace
       );
       const existingIndicator = tabHeader.querySelector(".wn-tab-indicator");
