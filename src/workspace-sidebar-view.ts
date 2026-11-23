@@ -1103,7 +1103,7 @@ export class WorkspaceNavigatorView extends ItemView {
 
 					notify(`Renamed to: ${newName}`, 'success');
 				} else {
-					notify(`Workspace "${newName}" already exists`, 'error');
+					notify(`Workspace "${newName}" already exists`, 'warn');
 				}
 			}
 			this.renderTree();
@@ -1166,7 +1166,7 @@ export class WorkspaceNavigatorView extends ItemView {
 
 					notify(`Renamed group to: ${newName}`, 'success');
 				} else {
-					notify(`Group "${newName}" already exists`, 'error');
+					notify(`Group "${newName}" already exists`, 'warn');
 				}
 			}
 			this.renderTree();

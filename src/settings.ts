@@ -397,7 +397,7 @@ export class WorkspaceNavigatorSettingTab extends PluginSettingTab {
 						notify(`Skipped ${result.skipped.length} existing workspace(s)`);
 					}
 					if (result.imported.length === 0 && result.skipped.length === 0) {
-						notify('No workspaces to import', 'error');
+						notify('No workspaces to import');
 					}
 				}));
 
@@ -422,7 +422,7 @@ export class WorkspaceNavigatorSettingTab extends PluginSettingTab {
 								notify(`Imported ${result.imported.length} workspace(s): ${result.imported.join(', ')}`, 'success');
 							}
 							if (result.imported.length === 0) {
-								notify('No workspaces to import', 'error');
+								notify('No workspaces to import');
 							}
 						}
 					});
@@ -506,7 +506,7 @@ export class WorkspaceNavigatorSettingTab extends PluginSettingTab {
 						await this.plugin.saveSettings();
 						this.plugin.apiServer?.restart();
 						this.display();
-						notify('API token regenerated; update any configured clients');
+						notify('API token regenerated; update any configured clients', 'warn');
 					})),
 			this.plugin.settings.apiEnabled
 		));

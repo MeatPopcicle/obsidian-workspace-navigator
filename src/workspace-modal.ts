@@ -1067,7 +1067,7 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 		// Use GroupStylePickerModal with empty name - user fills it in
 		const modal = new GroupStylePickerModal(this.app, this.plugin, '', async (result) => {
 			if (!result.newName || !result.newName.trim()) {
-				notify('Group name is required', 'error');
+				notify('Group name is required', 'warn');
 				return;
 			}
 
@@ -1076,7 +1076,7 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 
 			// Check if group already exists
 			if (workspaceManager.getGroups().includes(trimmedName)) {
-				notify(`Group "${trimmedName}" already exists`, 'error');
+				notify(`Group "${trimmedName}" already exists`, 'warn');
 				return;
 			}
 
@@ -1124,7 +1124,7 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 			async (result) => {
 				const newName = result.newName?.trim();
 				if (!newName) {
-					notify('Workspace name is required', 'error');
+					notify('Workspace name is required', 'warn');
 					return;
 				}
 
@@ -1132,7 +1132,7 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 
 				// Check if workspace already exists
 				if (workspaceManager.hasWorkspace(newName)) {
-					notify(`Workspace "${newName}" already exists`, 'error');
+					notify(`Workspace "${newName}" already exists`, 'warn');
 					return;
 				}
 
@@ -1736,7 +1736,7 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 
 		// Check if new name already exists
 		if (workspaceManager.hasWorkspace(newName)) {
-			notify(`Workspace "${newName}" already exists`, 'error');
+			notify(`Workspace "${newName}" already exists`, 'warn');
 			textSpan.textContent = oldName;
 			textSpan.focus();
 			return;
@@ -1915,7 +1915,7 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 			// Refuse an existing name: either path below would merge the two
 			// groups and overwrite the target's styling.
 			if (workspaceManager.getGroups().includes(newName)) {
-				notify(`Group "${newName}" already exists`, 'error');
+				notify(`Group "${newName}" already exists`, 'warn');
 				textSpan.textContent = displayName;
 				return;
 			}
@@ -2019,7 +2019,7 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 				// Refuse an existing name in both cases: naming "No Group" onto
 				// an existing group would merge into it and overwrite its styling.
 				if (result.newName !== groupName && workspaceManager.getGroups().includes(result.newName)) {
-					notify(`Group "${result.newName}" already exists`, 'error');
+					notify(`Group "${result.newName}" already exists`, 'warn');
 					return;
 				}
 
@@ -2199,7 +2199,7 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 			// Handle rename if name changed
 			if (newStyle.newName && newStyle.newName !== workspaceName) {
 				if (workspaceManager.hasWorkspace(newStyle.newName)) {
-					notify(`Workspace "${newStyle.newName}" already exists`, 'error');
+					notify(`Workspace "${newStyle.newName}" already exists`, 'warn');
 					return;
 				}
 				workspaceManager.renameWorkspace(workspaceName, newStyle.newName);
@@ -2267,13 +2267,13 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 		const workspaceName = inputEl?.value?.trim();
 
 		if (!workspaceName) {
-			notify('Please enter a workspace name', 'error');
+			notify('Please enter a workspace name', 'warn');
 			return;
 		}
 
 		// Check if workspace already exists
 		if (workspaceManager.hasWorkspace(workspaceName)) {
-			notify(`Workspace "${workspaceName}" already exists`, 'error');
+			notify(`Workspace "${workspaceName}" already exists`, 'warn');
 			return;
 		}
 

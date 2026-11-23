@@ -381,13 +381,13 @@ export default class WorkspaceNavigator extends Plugin {
 			callback: async () => {
 				const pins = this.settings.pinnedViews.filter(p => p.viewType);
 				if (pins.length === 0) {
-					notify('No pinned views configured (Settings → Workspaces)', 'error');
+					notify('No pinned views configured (Settings → Workspaces)', 'warn');
 					return;
 				}
 				const manager = this.workspaceManager;
 				const names = manager.getWorkspaceNames();
 				if (names.length === 0) {
-					notify('No workspaces to visit', 'error');
+					notify('No workspaces to visit');
 					return;
 				}
 				const originalWorkspace = manager.getActiveWorkspace();
@@ -405,7 +405,7 @@ export default class WorkspaceNavigator extends Plugin {
 						// before the next switch replaces the layout.
 						await new Promise(resolve => setTimeout(resolve, 250));
 						visited++;
-						progress.update(visited, names.length);
+						progress.update('Adding pinned views', visited, names.length);
 					}
 				} finally {
 					if (originalWorkspace && manager.hasWorkspace(originalWorkspace)) {
@@ -434,12 +434,12 @@ export default class WorkspaceNavigator extends Plugin {
 			callback: async () => {
 				const activeFile = this.app.workspace.getActiveFile();
 				if (!activeFile) {
-					notify('No active file', 'error');
+					notify('No active file', 'warn');
 					return;
 				}
 				const result = await this.revealNote(activeFile.path);
 				if (result.error) {
-					notify(result.error, 'error');
+					notify(result.error, 'warn');
 				} else if (result.inNoWorkspace) {
 					notify('This note is not part of any workspace');
 				} else if (result.switched) {
@@ -457,7 +457,7 @@ export default class WorkspaceNavigator extends Plugin {
 			callback: async () => {
 				const workspaceName = this.workspaceManager.getActiveWorkspace();
 				if (!workspaceName) {
-					notify('No active workspace', 'error');
+					notify('No active workspace', 'warn');
 					return;
 				}
 
@@ -475,7 +475,7 @@ export default class WorkspaceNavigator extends Plugin {
 			callback: () => {
 				const workspaceName = this.workspaceManager.getActiveWorkspace();
 				if (!workspaceName) {
-					notify('No active workspace', 'error');
+					notify('No active workspace', 'warn');
 					return;
 				}
 
@@ -519,7 +519,7 @@ export default class WorkspaceNavigator extends Plugin {
 					notify(`Skipped ${result.skipped.length} existing workspace(s)`);
 				}
 				if (result.imported.length === 0 && result.skipped.length === 0) {
-					notify('No workspaces to import', 'error');
+					notify('No workspaces to import');
 				}
 			}
 		});
@@ -545,7 +545,7 @@ export default class WorkspaceNavigator extends Plugin {
 							notify(`Imported ${result.imported.length} workspace(s): ${result.imported.join(', ')}`, 'success');
 						}
 						if (result.imported.length === 0) {
-							notify('No workspaces to import', 'error');
+							notify('No workspaces to import');
 						}
 					}
 				});
@@ -562,7 +562,7 @@ export default class WorkspaceNavigator extends Plugin {
 			callback: async () => {
 				const name = this.workspaceManager.getActiveWorkspace();
 				if (!name) {
-					notify('No active workspace', 'error');
+					notify('No active workspace', 'warn');
 					return;
 				}
 
@@ -664,6 +664,13 @@ export default class WorkspaceNavigator extends Plugin {
 				notify('Also copied to clipboard!', 'success');
 			}
 		});
+		// Debug: one notice of each tone and a progress run, for checking the
+		// notice styling without changing any data
+		this.addCommand({
+			id: 'debug-show-sample-notices',
+			name: 'Debug: Show sample notices',
+			callback: () => { void this.showSampleNotices(); }
+		});
 		} // end debug-only commands
 
 		// Send note to another workspace (without switching)
@@ -673,7 +680,7 @@ export default class WorkspaceNavigator extends Plugin {
 			callback: () => {
 				const activeFile = this.app.workspace.getActiveFile();
 				if (!activeFile) {
-					notify('No active file', 'error');
+					notify('No active file', 'warn');
 					return;
 				}
 
@@ -697,7 +704,7 @@ export default class WorkspaceNavigator extends Plugin {
 			callback: () => {
 				const activeFile = this.app.workspace.getActiveFile();
 				if (!activeFile) {
-					notify('No active file', 'error');
+					notify('No active file', 'warn');
 					return;
 				}
 
@@ -794,6 +801,25 @@ export default class WorkspaceNavigator extends Plugin {
 				}
 			})
 		);
+	}
+
+	/**
+	 * Raise one notice of each tone, then a progress notice that counts up and
+	 * finishes. Touches no data. Reached from the debug command, or directly as
+	 * a method when checking the notice styling in a running app.
+	 */
+	async showSampleNotices(steps = 5, stepMs = 400): Promise<void> {
+		notify('Sample information notice');
+		notify('Sample success notice', 'success');
+		notify('Sample warning notice', 'warn');
+		notify('Sample error notice', 'error');
+		const progress = notifyProgress('Sample progress');
+		for (let i = 1; i <= steps; i++) {
+			await new Promise(resolve => setTimeout(resolve, stepMs));
+			progress.update('Sample progress', i, steps);
+		}
+		await new Promise(resolve => setTimeout(resolve, stepMs));
+		progress.finish('Sample progress finished');
 	}
 
 	// ─────────────────────────────────────────────────────────────────

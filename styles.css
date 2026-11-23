@@ -1670,3 +1670,136 @@ body.wn-hide-guides .wn-sidebar-file-item::before {
 	width: 100%;
 	margin-bottom: var(--wn-space-2, 8px);
 }
+
+/* ─────────────────────────────────────────────────────────────────────────── */
+/* Notices (rulebook rule 6). Copied from obsidian-mealie-sync's notice block,  */
+/* prefix renamed; its --mls-* tokens are Obsidian's own variables here.        */
+/*                                                                              */
+/* Obsidian builds a notice at document level, outside anything this plugin     */
+/* draws, so notify.ts puts wn-root on the notice itself for the tokens.        */
+/* Doubled class throughout: Obsidian styles .notice directly, and a single     */
+/* class loses to it on order.                                                  */
+/* ─────────────────────────────────────────────────────────────────────────── */
+
+.wn-root.wn-notice {
+	--wn-notice-pad-x: 14px;  /* notice inset, from the reference; the progress bar below is inset by the same amount */
+	position: relative;
+	overflow: hidden;
+	padding: 10px var(--wn-notice-pad-x);  /* 10px vertical is the reference's value (no theme step between 8px and 12px) */
+	border: 1px solid var(--background-modifier-border);
+	border-left: 3px solid var(--interactive-accent);  /* the tone edge, seen from across the room */
+	border-radius: var(--wn-radius-m);
+	background: var(--background-primary);
+	color: var(--text-normal);
+	font-size: var(--font-ui-small);
+	box-shadow: 0 8px 24px var(--background-modifier-box-shadow);
+}
+
+/* The row lives on the inner element, which holds the content; the chrome is
+   on the outer box. Both on the inner one drew a card within a card. */
+.wn-root.wn-notice .wn-notice-body {
+	display: flex;
+	align-items: center;
+	gap: var(--wn-space-2);
+	margin: 0;
+}
+
+.wn-root.wn-notice .wn-notice-icon {
+	display: inline-flex;
+	flex-shrink: 0;
+	color: var(--interactive-accent);
+}
+
+.wn-root.wn-notice .wn-notice-icon svg {
+	width: var(--icon-s);
+	height: var(--icon-s);
+}
+
+/* The text wraps; the icon does not move. */
+.wn-root.wn-notice .wn-notice-text {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+/* The sticky list notice: a headline, the lines under it, and how to dismiss it. */
+.wn-root.wn-notice-list .wn-notice-body {
+	align-items: flex-start;
+}
+
+.wn-root.wn-notice-list .wn-notice-headline {
+	font-weight: var(--font-semibold);
+}
+
+.wn-root.wn-notice-list .wn-notice-lines {
+	margin: var(--wn-space-1) 0 0;
+	padding-left: 1.1em;
+}
+
+.wn-root.wn-notice-list .wn-notice-lines li {
+	margin: 2px 0;
+	overflow-wrap: anywhere;
+}
+
+.wn-root.wn-notice-list .wn-notice-tail {
+	margin-top: var(--wn-space-1);
+	overflow-wrap: anywhere;
+}
+
+.wn-root.wn-notice-list .wn-notice-dismiss {
+	margin-top: var(--wn-space-1);
+	color: var(--text-faint);
+	font-size: 0.9em;
+}
+
+/* Progress: the phase in the reading colour, the count quieter beside it. */
+.wn-root.wn-notice .wn-notice-count {
+	margin-left: var(--wn-space-1);
+	color: var(--text-muted);
+	font-variant-numeric: tabular-nums;
+}
+
+/* A verdict recolours the whole edge and the icon. Info keeps the accent. */
+.wn-root.wn-notice.wn-notice-ok {
+	border-left-color: var(--color-green);
+}
+
+.wn-root.wn-notice.wn-notice-ok .wn-notice-icon {
+	color: var(--color-green);
+}
+
+.wn-root.wn-notice.wn-notice-bad {
+	border-left-color: var(--text-error);
+}
+
+.wn-root.wn-notice.wn-notice-bad .wn-notice-icon {
+	color: var(--text-error);
+}
+
+/* Something to act on, not something that failed: amber and a triangle, so it
+   is told from an error by shape as well as by colour. */
+.wn-root.wn-notice.wn-notice-warn {
+	border-left-color: var(--color-yellow);
+}
+
+.wn-root.wn-notice.wn-notice-warn .wn-notice-icon {
+	color: var(--color-yellow);
+}
+
+/* The progress bar, drawn along the bottom from a custom property set by
+   notify.ts (a fraction, 0 to 1). Inset to the text's own edges so it does not
+   run into the tone edge and read as one bent line. */
+.wn-root.wn-notice.wn-notice-busy::after {
+	content: "";
+	position: absolute;
+	left: var(--wn-notice-pad-x);
+	bottom: var(--size-4-1);
+	height: 2px;
+	border-radius: 1px;
+	width: calc((100% - 2 * var(--wn-notice-pad-x)) * var(--wn-notice-progress-frac, 0));
+	background: var(--interactive-accent);
+	transition: width 180ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.wn-root.wn-notice.wn-notice-busy::after { transition: none; }
+}

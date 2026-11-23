@@ -31,23 +31,71 @@ var import_obsidian8 = require("obsidian");
 
 // src/notify.ts
 var import_obsidian = require("obsidian");
-var PREFIX = { success: "\u2713 ", error: "\u2717 ", info: "" };
+var KINDS = {
+  success: { cls: "wn-notice-ok", icon: "check" },
+  warn: { cls: "wn-notice-warn", icon: "alert-triangle" },
+  error: { cls: "wn-notice-bad", icon: "alert-circle" },
+  info: { cls: "wn-notice-info", icon: "info" }
+};
+function dress(notice, kind) {
+  var _a;
+  const message = notice.noticeEl;
+  const box = (_a = message.closest(".notice")) != null ? _a : message;
+  box.addClass("wn-root", "wn-notice", KINDS[kind].cls);
+  message.addClass("wn-notice-body");
+  message.empty();
+  (0, import_obsidian.setIcon)(message.createSpan({ cls: "wn-notice-icon" }), KINDS[kind].icon);
+  return message.createSpan({ cls: "wn-notice-text" });
+}
+function boxOf(notice) {
+  var _a;
+  return (_a = notice.noticeEl.closest(".notice")) != null ? _a : notice.noticeEl;
+}
 function notify(message, kind = "info") {
-  new import_obsidian.Notice(PREFIX[kind] + message, kind === "error" ? 8e3 : 4e3);
+  const notice = new import_obsidian.Notice("", kind === "error" ? 8e3 : kind === "warn" ? 6e3 : 4e3);
+  dress(notice, kind).setText(message);
 }
 function notifyProgress(label) {
-  const notice = new import_obsidian.Notice(`${label}\u2026`, 0);
+  let current = label;
+  const notice = new import_obsidian.Notice("", 0);
+  let text = dress(notice, "info");
+  text.setText(`${label}\u2026`);
+  boxOf(notice).addClass("wn-notice-busy");
+  const verdict = (kind, message, hideAfter) => {
+    boxOf(notice).removeClass("wn-notice-busy");
+    boxOf(notice).removeClass(KINDS.info.cls);
+    text = dress(notice, kind);
+    text.setText(message);
+    window.setTimeout(() => notice.hide(), hideAfter);
+  };
   return {
-    update(done, total) {
-      notice.setMessage(`${label}: ${done}/${total}`);
+    /** The phase alone, for a step with no denominator yet. */
+    label(phase) {
+      current = phase;
+      text.setText(`${phase}\u2026`);
+    },
+    /** The phase with a count; also drives the bar along the bottom. */
+    update(phase, done, total) {
+      current = phase;
+      text.empty();
+      text.createSpan({ cls: "wn-notice-phase", text: phase });
+      text.createSpan({ cls: "wn-notice-count", text: `${done}/${total}` });
+      const frac = total > 0 ? Math.round(done / total * 1e3) / 1e3 : 0;
+      boxOf(notice).style.setProperty("--wn-notice-progress-frac", String(frac));
+    },
+    /** Close without a verdict, for a phase that hands over to another. */
+    done() {
+      notice.hide();
+    },
+    /** What it is showing, for a caller that wants to say "still ${phase}". */
+    phase() {
+      return current;
     },
     finish(message) {
-      notice.setMessage(`\u2713 ${message}`);
-      window.setTimeout(() => notice.hide(), 2e3);
+      verdict("success", message, 2e3);
     },
     fail(message) {
-      notice.setMessage(`\u2717 ${message}`);
-      window.setTimeout(() => notice.hide(), 8e3);
+      verdict("error", message, 8e3);
     }
   };
 }
@@ -341,7 +389,7 @@ var WorkspaceNavigatorSettingTab = class extends import_obsidian3.PluginSettingT
         notify(`Skipped ${result.skipped.length} existing workspace(s)`);
       }
       if (result.imported.length === 0 && result.skipped.length === 0) {
-        notify("No workspaces to import", "error");
+        notify("No workspaces to import");
       }
     }));
     new import_obsidian3.Setting(importBackup).setName("Import and overwrite").setDesc("Import all workspaces from the core plugin. WARNING: deletes all existing workspaces first.").addButton((button) => button.setButtonText("Import (Overwrite)").setWarning().onClick(async () => {
@@ -357,7 +405,7 @@ var WorkspaceNavigatorSettingTab = class extends import_obsidian3.PluginSettingT
             notify(`Imported ${result.imported.length} workspace(s): ${result.imported.join(", ")}`, "success");
           }
           if (result.imported.length === 0) {
-            notify("No workspaces to import", "error");
+            notify("No workspaces to import");
           }
         }
       });
@@ -410,7 +458,7 @@ var WorkspaceNavigatorSettingTab = class extends import_obsidian3.PluginSettingT
         await this.plugin.saveSettings();
         (_a2 = this.plugin.apiServer) == null ? void 0 : _a2.restart();
         this.display();
-        notify("API token regenerated; update any configured clients");
+        notify("API token regenerated; update any configured clients", "warn");
       })),
       this.plugin.settings.apiEnabled
     ));
@@ -2899,13 +2947,13 @@ var WorkspaceSwitcherModal = class extends import_obsidian5.FuzzySuggestModal {
   openNewGroupModal() {
     const modal = new GroupStylePickerModal(this.app, this.plugin, "", async (result) => {
       if (!result.newName || !result.newName.trim()) {
-        notify("Group name is required", "error");
+        notify("Group name is required", "warn");
         return;
       }
       const trimmedName = result.newName.trim();
       const workspaceManager = this.plugin.getWorkspaceManager();
       if (workspaceManager.getGroups().includes(trimmedName)) {
-        notify(`Group "${trimmedName}" already exists`, "error");
+        notify(`Group "${trimmedName}" already exists`, "warn");
         return;
       }
       const order2 = workspaceManager.getGroupOrder();
@@ -2948,12 +2996,12 @@ var WorkspaceSwitcherModal = class extends import_obsidian5.FuzzySuggestModal {
         var _a;
         const newName = (_a = result.newName) == null ? void 0 : _a.trim();
         if (!newName) {
-          notify("Workspace name is required", "error");
+          notify("Workspace name is required", "warn");
           return;
         }
         const workspaceManager = this.plugin.getWorkspaceManager();
         if (workspaceManager.hasWorkspace(newName)) {
-          notify(`Workspace "${newName}" already exists`, "error");
+          notify(`Workspace "${newName}" already exists`, "warn");
           return;
         }
         await workspaceManager.saveWorkspace(newName, this.plugin.settings.rememberNavigationLayout);
@@ -3400,7 +3448,7 @@ var WorkspaceSwitcherModal = class extends import_obsidian5.FuzzySuggestModal {
     }
     const workspaceManager = this.plugin.getWorkspaceManager();
     if (workspaceManager.hasWorkspace(newName)) {
-      notify(`Workspace "${newName}" already exists`, "error");
+      notify(`Workspace "${newName}" already exists`, "warn");
       textSpan.textContent = oldName;
       textSpan.focus();
       return;
@@ -3518,7 +3566,7 @@ var WorkspaceSwitcherModal = class extends import_obsidian5.FuzzySuggestModal {
       }
       const workspaceManager = this.plugin.getWorkspaceManager();
       if (workspaceManager.getGroups().includes(newName)) {
-        notify(`Group "${newName}" already exists`, "error");
+        notify(`Group "${newName}" already exists`, "warn");
         textSpan.textContent = displayName;
         return;
       }
@@ -3593,7 +3641,7 @@ var WorkspaceSwitcherModal = class extends import_obsidian5.FuzzySuggestModal {
       let finalGroupName = groupName;
       if (result.newName) {
         if (result.newName !== groupName && workspaceManager.getGroups().includes(result.newName)) {
-          notify(`Group "${result.newName}" already exists`, "error");
+          notify(`Group "${result.newName}" already exists`, "warn");
           return;
         }
         if (isNoGroup) {
@@ -3734,7 +3782,7 @@ var WorkspaceSwitcherModal = class extends import_obsidian5.FuzzySuggestModal {
       let finalName = workspaceName;
       if (newStyle.newName && newStyle.newName !== workspaceName) {
         if (workspaceManager.hasWorkspace(newStyle.newName)) {
-          notify(`Workspace "${newStyle.newName}" already exists`, "error");
+          notify(`Workspace "${newStyle.newName}" already exists`, "warn");
           return;
         }
         workspaceManager.renameWorkspace(workspaceName, newStyle.newName);
@@ -3786,11 +3834,11 @@ var WorkspaceSwitcherModal = class extends import_obsidian5.FuzzySuggestModal {
     const inputEl = this.inputEl;
     const workspaceName = (_a = inputEl == null ? void 0 : inputEl.value) == null ? void 0 : _a.trim();
     if (!workspaceName) {
-      notify("Please enter a workspace name", "error");
+      notify("Please enter a workspace name", "warn");
       return;
     }
     if (workspaceManager.hasWorkspace(workspaceName)) {
-      notify(`Workspace "${workspaceName}" already exists`, "error");
+      notify(`Workspace "${workspaceName}" already exists`, "warn");
       return;
     }
     const saveFolderState = this.plugin.settings.rememberNavigationLayout;
@@ -4124,7 +4172,7 @@ var _WorkspaceManager = class _WorkspaceManager {
     if (!oldName || !newName || oldName === newName)
       return false;
     if (this.getGroups().includes(newName)) {
-      notify(`Group "${newName}" already exists`, "error");
+      notify(`Group "${newName}" already exists`, "warn");
       return false;
     }
     for (const workspaceName of this.getWorkspacesByGroup(oldName)) {
@@ -4609,7 +4657,7 @@ var _WorkspaceManager = class _WorkspaceManager {
     this.logger.log(`- Save folder state: ${saveFolderState}`);
     if (!name || name.trim() === "") {
       this.logger.log("\u274C ERROR: Workspace name cannot be empty");
-      notify("Workspace name cannot be empty", "error");
+      notify("Workspace name cannot be empty", "warn");
       return false;
     }
     try {
@@ -4820,12 +4868,12 @@ ${error.stack}
     }
     if (this.hasWorkspace(newName)) {
       this.logger.log(`\u274C ERROR: Workspace "${newName}" already exists`);
-      notify(`Workspace "${newName}" already exists`, "error");
+      notify(`Workspace "${newName}" already exists`, "warn");
       return;
     }
     if (!newName || newName.trim() === "") {
       this.logger.log(`\u274C ERROR: New workspace name cannot be empty`);
-      notify("Workspace name cannot be empty", "error");
+      notify("Workspace name cannot be empty", "warn");
       return;
     }
     this.storage.workspaces[newName] = this.storage.workspaces[oldName];
@@ -4862,12 +4910,12 @@ ${error.stack}
     }
     if (this.hasWorkspace(newName)) {
       this.logger.log(`\u274C ERROR: Workspace "${newName}" already exists`);
-      notify(`Workspace "${newName}" already exists`, "error");
+      notify(`Workspace "${newName}" already exists`, "warn");
       return;
     }
     if (!newName || newName.trim() === "") {
       this.logger.log(`\u274C ERROR: New workspace name cannot be empty`);
-      notify("Workspace name cannot be empty", "error");
+      notify("Workspace name cannot be empty", "warn");
       return;
     }
     const sourceWorkspace = this.storage.workspaces[sourceName];
@@ -5223,7 +5271,7 @@ ${error.stack}
       const exists = await this.app.vault.adapter.exists(configPath);
       if (!exists) {
         this.logger.log(`\u274C ERROR: workspaces.json not found`);
-        notify("No core workspaces.json found. Is the Workspaces plugin enabled?", "error");
+        notify("No core workspaces.json found. Is the Workspaces plugin enabled?", "warn");
         return result;
       }
       const content = await this.app.vault.adapter.read(configPath);
@@ -5234,7 +5282,7 @@ ${JSON.stringify(Object.keys(coreData.workspaces || {}), null, 2)}
 \`\`\``);
       if (!coreData.workspaces || Object.keys(coreData.workspaces).length === 0) {
         this.logger.log(`\u26A0\uFE0F No workspaces found in core plugin`);
-        notify("No workspaces found in core Workspaces plugin", "error");
+        notify("No workspaces found in core Workspaces plugin");
         return result;
       }
       if (overwrite) {
@@ -6087,7 +6135,7 @@ var WorkspaceNavigatorView = class extends import_obsidian6.ItemView {
           }
           notify(`Renamed to: ${newName}`, "success");
         } else {
-          notify(`Workspace "${newName}" already exists`, "error");
+          notify(`Workspace "${newName}" already exists`, "warn");
         }
       }
       this.renderTree();
@@ -6139,7 +6187,7 @@ var WorkspaceNavigatorView = class extends import_obsidian6.ItemView {
           }
           notify(`Renamed group to: ${newName}`, "success");
         } else {
-          notify(`Group "${newName}" already exists`, "error");
+          notify(`Group "${newName}" already exists`, "warn");
         }
       }
       this.renderTree();
@@ -6828,13 +6876,13 @@ var WorkspaceNavigator = class extends import_obsidian8.Plugin {
       callback: async () => {
         const pins = this.settings.pinnedViews.filter((p) => p.viewType);
         if (pins.length === 0) {
-          notify("No pinned views configured (Settings \u2192 Workspaces)", "error");
+          notify("No pinned views configured (Settings \u2192 Workspaces)", "warn");
           return;
         }
         const manager = this.workspaceManager;
         const names = manager.getWorkspaceNames();
         if (names.length === 0) {
-          notify("No workspaces to visit", "error");
+          notify("No workspaces to visit");
           return;
         }
         const originalWorkspace = manager.getActiveWorkspace();
@@ -6852,7 +6900,7 @@ var WorkspaceNavigator = class extends import_obsidian8.Plugin {
             await this.loadWorkspace(name);
             await new Promise((resolve) => setTimeout(resolve, 250));
             visited++;
-            progress.update(visited, names.length);
+            progress.update("Adding pinned views", visited, names.length);
           }
         } finally {
           if (originalWorkspace && manager.hasWorkspace(originalWorkspace)) {
@@ -6879,12 +6927,12 @@ var WorkspaceNavigator = class extends import_obsidian8.Plugin {
       callback: async () => {
         const activeFile = this.app.workspace.getActiveFile();
         if (!activeFile) {
-          notify("No active file", "error");
+          notify("No active file", "warn");
           return;
         }
         const result = await this.revealNote(activeFile.path);
         if (result.error) {
-          notify(result.error, "error");
+          notify(result.error, "warn");
         } else if (result.inNoWorkspace) {
           notify("This note is not part of any workspace");
         } else if (result.switched) {
@@ -6900,7 +6948,7 @@ var WorkspaceNavigator = class extends import_obsidian8.Plugin {
       callback: async () => {
         const workspaceName = this.workspaceManager.getActiveWorkspace();
         if (!workspaceName) {
-          notify("No active workspace", "error");
+          notify("No active workspace", "warn");
           return;
         }
         await this.saveNavigationLayout(workspaceName);
@@ -6915,7 +6963,7 @@ var WorkspaceNavigator = class extends import_obsidian8.Plugin {
       callback: () => {
         const workspaceName = this.workspaceManager.getActiveWorkspace();
         if (!workspaceName) {
-          notify("No active workspace", "error");
+          notify("No active workspace", "warn");
           return;
         }
         let newName = `${workspaceName} (copy)`;
@@ -6947,7 +6995,7 @@ var WorkspaceNavigator = class extends import_obsidian8.Plugin {
           notify(`Skipped ${result.skipped.length} existing workspace(s)`);
         }
         if (result.imported.length === 0 && result.skipped.length === 0) {
-          notify("No workspaces to import", "error");
+          notify("No workspaces to import");
         }
       }
     });
@@ -6968,7 +7016,7 @@ var WorkspaceNavigator = class extends import_obsidian8.Plugin {
               notify(`Imported ${result.imported.length} workspace(s): ${result.imported.join(", ")}`, "success");
             }
             if (result.imported.length === 0) {
-              notify("No workspaces to import", "error");
+              notify("No workspaces to import");
             }
           }
         });
@@ -6981,7 +7029,7 @@ var WorkspaceNavigator = class extends import_obsidian8.Plugin {
         callback: async () => {
           const name = this.workspaceManager.getActiveWorkspace();
           if (!name) {
-            notify("No active workspace", "error");
+            notify("No active workspace", "warn");
             return;
           }
           const workspace = this.workspaceManager.getWorkspace(name);
@@ -7110,6 +7158,13 @@ ${JSON.stringify(layout, null, 2)}
           notify("Also copied to clipboard!", "success");
         }
       });
+      this.addCommand({
+        id: "debug-show-sample-notices",
+        name: "Debug: Show sample notices",
+        callback: () => {
+          void this.showSampleNotices();
+        }
+      });
     }
     this.addCommand({
       id: "send-note-to-workspace",
@@ -7117,7 +7172,7 @@ ${JSON.stringify(layout, null, 2)}
       callback: () => {
         const activeFile = this.app.workspace.getActiveFile();
         if (!activeFile) {
-          notify("No active file", "error");
+          notify("No active file", "warn");
           return;
         }
         new WorkspacePickerModal(
@@ -7138,7 +7193,7 @@ ${JSON.stringify(layout, null, 2)}
       callback: () => {
         const activeFile = this.app.workspace.getActiveFile();
         if (!activeFile) {
-          notify("No active file", "error");
+          notify("No active file", "warn");
           return;
         }
         new WorkspacePickerModal(
@@ -7210,6 +7265,24 @@ ${JSON.stringify(layout, null, 2)}
         }
       })
     );
+  }
+  /**
+   * Raise one notice of each tone, then a progress notice that counts up and
+   * finishes. Touches no data. Reached from the debug command, or directly as
+   * a method when checking the notice styling in a running app.
+   */
+  async showSampleNotices(steps = 5, stepMs = 400) {
+    notify("Sample information notice");
+    notify("Sample success notice", "success");
+    notify("Sample warning notice", "warn");
+    notify("Sample error notice", "error");
+    const progress = notifyProgress("Sample progress");
+    for (let i = 1; i <= steps; i++) {
+      await new Promise((resolve) => setTimeout(resolve, stepMs));
+      progress.update("Sample progress", i, steps);
+    }
+    await new Promise((resolve) => setTimeout(resolve, stepMs));
+    progress.finish("Sample progress finished");
   }
   // ─────────────────────────────────────────────────────────────────
   // Workspace-Specific Commands

@@ -415,7 +415,7 @@ export class WorkspaceManager {
 		// Refuse to rename onto an existing group: the move below would merge
 		// the two and overwrite the target's styling with no way back.
 		if (this.getGroups().includes(newName)) {
-			notify(`Group "${newName}" already exists`, 'error');
+			notify(`Group "${newName}" already exists`, 'warn');
 			return false;
 		}
 
@@ -1008,7 +1008,7 @@ export class WorkspaceManager {
 
 		if (!name || name.trim() === '') {
 			this.logger.log('❌ ERROR: Workspace name cannot be empty');
-			notify('Workspace name cannot be empty', 'error');
+			notify('Workspace name cannot be empty', 'warn');
 			return false;
 		}
 
@@ -1259,13 +1259,13 @@ export class WorkspaceManager {
 
 		if (this.hasWorkspace(newName)) {
 			this.logger.log(`❌ ERROR: Workspace "${newName}" already exists`);
-			notify(`Workspace "${newName}" already exists`, 'error');
+			notify(`Workspace "${newName}" already exists`, 'warn');
 			return;
 		}
 
 		if (!newName || newName.trim() === '') {
 			this.logger.log(`❌ ERROR: New workspace name cannot be empty`);
-			notify('Workspace name cannot be empty', 'error');
+			notify('Workspace name cannot be empty', 'warn');
 			return;
 		}
 
@@ -1313,13 +1313,13 @@ export class WorkspaceManager {
 
 		if (this.hasWorkspace(newName)) {
 			this.logger.log(`❌ ERROR: Workspace "${newName}" already exists`);
-			notify(`Workspace "${newName}" already exists`, 'error');
+			notify(`Workspace "${newName}" already exists`, 'warn');
 			return;
 		}
 
 		if (!newName || newName.trim() === '') {
 			this.logger.log(`❌ ERROR: New workspace name cannot be empty`);
-			notify('Workspace name cannot be empty', 'error');
+			notify('Workspace name cannot be empty', 'warn');
 			return;
 		}
 
@@ -1748,7 +1748,7 @@ export class WorkspaceManager {
 			const exists = await this.app.vault.adapter.exists(configPath);
 			if (!exists) {
 				this.logger.log(`❌ ERROR: workspaces.json not found`);
-				notify('No core workspaces.json found. Is the Workspaces plugin enabled?', 'error');
+				notify('No core workspaces.json found. Is the Workspaces plugin enabled?', 'warn');
 				return result;
 			}
 
@@ -1762,7 +1762,7 @@ export class WorkspaceManager {
 			// Check if there are workspaces to import
 			if (!coreData.workspaces || Object.keys(coreData.workspaces).length === 0) {
 				this.logger.log(`⚠️ No workspaces found in core plugin`);
-				notify('No workspaces found in core Workspaces plugin', 'error');
+				notify('No workspaces found in core Workspaces plugin');
 				return result;
 			}
 
