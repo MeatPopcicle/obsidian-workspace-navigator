@@ -8,6 +8,7 @@ import { notify } from './notify';
 import WorkspaceNavigator from './main';
 import { WorkspaceStyleModal, WorkspaceStyleResult, GroupStylePickerModal } from './workspace-modal';
 import { leafFilePath } from './workspace-manager';
+import { openPluginSettings, GEAR_GLYPH, GEAR_FALLBACK } from './open-settings';
 import { createConfirmationDialog } from './confirm-modal';
 
 // ───────────────────────────────────────────────────────────────────────────────
@@ -25,6 +26,7 @@ export class WorkspaceNavigatorView extends ItemView {
 	plugin:              WorkspaceNavigator;
 	containerEl:         HTMLElement;
 	treeContainer:       HTMLElement;
+	headerEl:            HTMLElement;
 	collapsedGroups:     Set<string> = new Set();
 	collapsedWorkspaces: Set<string> = new Set();
 
@@ -63,8 +65,8 @@ export class WorkspaceNavigatorView extends ItemView {
 		container.addClass('wn-sidebar', 'wn-root');
 
 		// Header with actions
-		const header = container.createDiv('wn-sidebar-header');
-		this.createHeaderActions(header);
+		this.headerEl = container.createDiv('wn-sidebar-header');
+		this.createHeaderActions(this.headerEl);
 
 		// Tree container
 		this.treeContainer = container.createDiv('wn-sidebar-tree');
@@ -127,12 +129,19 @@ export class WorkspaceNavigatorView extends ItemView {
 		}
 
 		// Settings button
-		const settingsBtn = actionsContainer.createEl('button', { cls: 'wn-sidebar-action-btn' });
-		setIcon(settingsBtn, 'settings');
-		settingsBtn.setAttribute('aria-label', 'Open plugin settings');
+		// Settings gear: the last header action (rulebook section 5). Nerd Font
+		// gear with a text fallback, per the "Nerd Font glyphs" setting.
+		const nerd = this.plugin.settings.nerdFontIcons;
+		const settingsBtn = actionsContainer.createEl('button', { cls: 'wn-sidebar-action-btn wn-settings-gear' });
+		settingsBtn.createSpan({
+			cls:  nerd ? 'wn-nf' : 'wn-glyph-fallback',
+			text: nerd ? GEAR_GLYPH : GEAR_FALLBACK,
+		}).setAttribute('aria-hidden', 'true');
+		settingsBtn.setAttribute('aria-label', 'Settings');
 		settingsBtn.addEventListener('click', () => {
-			(this.app as any).setting.open();
-			(this.app as any).setting.openTabById('workspace-navigator');
+			if (!openPluginSettings(this.app, this.plugin.manifest.id)) {
+				notify('Could not open settings from here. Open Settings, then Workspace Navigator under Community plugins.', 'error');
+			}
 		});
 	}
 
@@ -1471,6 +1480,12 @@ export class WorkspaceNavigatorView extends ItemView {
 	// ─────────────────────────────────────────────────────────────────
 
 	refresh() {
+		// The header too: its buttons depend on settings (the Style Settings
+		// shortcut, glyph or text gear) and it was only ever built on open.
+		if (this.headerEl) {
+			this.headerEl.empty();
+			this.createHeaderActions(this.headerEl);
+		}
 		this.renderTree();
 	}
 

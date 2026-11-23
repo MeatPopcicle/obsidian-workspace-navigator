@@ -33,6 +33,7 @@ const context = await esbuild.context({
     ...builtins
   ],
   format: 'cjs',
+  charset: 'ascii',  // glyph escapes stay escapes in the bundle (rulebook rule 8)
   target: 'es2018',
   logLevel: "info",
   sourcemap: prod ? false : 'inline',

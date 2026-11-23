@@ -1710,9 +1710,17 @@ body.wn-hide-guides .wn-sidebar-file-item::before {
 	color: var(--interactive-accent);
 }
 
-.wn-root.wn-notice .wn-notice-icon svg {
-	width: var(--icon-s);
-	height: var(--icon-s);
+/* The icon is a Nerd Font glyph, sized as text at the theme's small icon size */
+.wn-root.wn-notice .wn-notice-icon {
+	font-size: var(--icon-s);
+	line-height: 1;
+}
+
+/* Its text fallback ("i", "ok", "!", "x") when Nerd Font glyphs are off */
+.wn-root.wn-notice .wn-notice-icon.is-fallback {
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-smaller);
+	font-weight: var(--font-bold);
 }
 
 /* The text wraps; the icon does not move. */
@@ -1802,4 +1810,33 @@ body.wn-hide-guides .wn-sidebar-file-item::before {
 
 @media (prefers-reduced-motion: reduce) {
 	.wn-root.wn-notice.wn-notice-busy::after { transition: none; }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────── */
+/* Nerd Font glyphs (rulebook rule 8). Used by the notice icons and the         */
+/* sidebar's settings gear. Unscoped by design: notices sit outside the         */
+/* plugin's containers. The glyphs are escapes in source, never raw bytes.      */
+/* ─────────────────────────────────────────────────────────────────────────── */
+
+.wn-nf {
+	font-family: 'Symbols Nerd Font', 'Symbols Nerd Font Mono', var(--font-monospace);
+	font-style: normal;
+	font-weight: normal;
+}
+
+/* The gear in the sidebar header: a glyph sized like the svg icons beside it */
+.wn-sidebar-action-btn .wn-nf {
+	font-size: var(--icon-xs);
+	line-height: 1;
+}
+
+/* Its text fallback ("cfg") widens the button instead of overflowing it */
+.wn-sidebar-action-btn.wn-settings-gear:has(.wn-glyph-fallback) {
+	width: auto;
+	padding: 0 var(--size-2-3);
+}
+
+.wn-glyph-fallback {
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-smaller);
 }

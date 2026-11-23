@@ -3,7 +3,7 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 
 import { Plugin, setIcon, TFile, WorkspaceLeaf, Platform } from 'obsidian';
-import { notify, notifyProgress } from './notify';
+import { notify, notifyProgress, setNoticeGlyphs } from './notify';
 import { WorkspaceNavigatorSettings, DEFAULT_SETTINGS, WorkspaceNavigatorSettingTab } from './settings';
 import { WorkspaceSwitcherModal, WorkspacePickerModal } from './workspace-modal';
 import { WorkspaceManager, WorkspacesStorage, leafFilePath } from './workspace-manager';
@@ -58,6 +58,7 @@ export default class WorkspaceNavigator extends Plugin {
 	async onload() {
 		// Load settings
 		await this.loadSettings();
+		setNoticeGlyphs(this.settings.nerdFontIcons);
 
 		// Add settings tab
 		this.addSettingTab(new WorkspaceNavigatorSettingTab(this.app, this));
@@ -192,6 +193,15 @@ export default class WorkspaceNavigator extends Plugin {
 		if (!setting) return;
 		setting.open();
 		setting.openTabById('obsidian-style-settings');
+	}
+
+	/**
+	 * Apply the "Nerd Font glyphs" setting: notices switch between glyph and
+	 * text marker, and the sidebar header is rebuilt for its gear.
+	 */
+	applyGlyphSetting(): void {
+		setNoticeGlyphs(this.settings.nerdFontIcons);
+		this.refreshSidebarView();
 	}
 
 	/**

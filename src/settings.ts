@@ -27,6 +27,7 @@ export interface WorkspaceNavigatorSettings {
 
 	// UI preferences
 	showStatusBar:                   boolean;
+	nerdFontIcons:                   boolean;
 	showGroupInStatusBar:            boolean;
 	highlightActiveWorkspace:        boolean;
 	showStyleSettingsInSidebar:      boolean;
@@ -63,6 +64,7 @@ export const DEFAULT_SETTINGS: WorkspaceNavigatorSettings = {
 	maintainLayoutAcrossWorkspaces:  false,
 	pinnedViews:                     [],
 	showStatusBar:                   true,
+	nerdFontIcons:                   true,
 	showGroupInStatusBar:            true,
 	highlightActiveWorkspace:        true,
 	showStyleSettingsInSidebar:      true,
@@ -309,6 +311,17 @@ export class WorkspaceNavigatorSettingTab extends PluginSettingTab {
 				.onChange(async (value) => {
 					this.plugin.settings.showInstructions = value;
 					await this.plugin.saveSettings();
+				}));
+
+		new Setting(appearance)
+			.setName('Nerd Font glyphs')
+			.setDesc('Draw the notice icons and the sidebar\'s settings gear as Nerd Font glyphs. Turn off to show short text markers instead (i, ok, !, x, cfg) if no Nerd Font is installed. Other icons are not affected.')
+			.addToggle(toggle => toggle
+				.setValue(this.plugin.settings.nerdFontIcons)
+				.onChange(async (value) => {
+					this.plugin.settings.nerdFontIcons = value;
+					await this.plugin.saveSettings();
+					this.plugin.applyGlyphSetting();
 				}));
 
 		new Setting(appearance)
@@ -570,7 +583,7 @@ export class WorkspaceNavigatorSettingTab extends PluginSettingTab {
 							// apiEnabled and the token just changed; stop the server
 							this.plugin.apiServer?.restart();
 							this.plugin.updateStatusBar();
-							this.plugin.refreshSidebarView();
+							this.plugin.applyGlyphSetting();
 							this.display();  // re-render the tab with default values
 							notify('Settings reset to defaults', 'success');
 						}

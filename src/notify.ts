@@ -5,7 +5,7 @@
 // structure in step with that file; the scheduled drift report compares copies.
 // ═══════════════════════════════════════════════════════════════════════════════
 
-import { Notice, setIcon } from "obsidian";
+import { Notice } from "obsidian";
 
 /**
  * Every notice this plugin raises, dressed as part of the plugin.
@@ -21,12 +21,25 @@ import { Notice, setIcon } from "obsidian";
  * FAILED. A button that declines to act, and says why, is a warning at most.
  * A benign state ("nothing to import", "already there") is `info`.
  */
+/*
+ * The one departure from the mealie copy: its icons are Lucide through setIcon,
+ * and here they are Nerd Font glyphs (rulebook rule 8; user ruling 2026-11-23,
+ * "notice icons are Nerd Font everywhere"). Each glyph is written as an escape,
+ * never as the raw private-use character, and has a plain-text fallback that
+ * is shown when the "Nerd Font glyphs" setting is off.
+ */
 const KINDS = {
-	success: { cls: "wn-notice-ok", icon: "check" },
-	warn: { cls: "wn-notice-warn", icon: "alert-triangle" },
-	error: { cls: "wn-notice-bad", icon: "alert-circle" },
-	info: { cls: "wn-notice-info", icon: "info" },
+	success: { cls: "wn-notice-ok", glyph: "\uf058", fallback: "ok" },   // check-circle
+	warn: { cls: "wn-notice-warn", glyph: "\uf071", fallback: "!" },     // exclamation-triangle
+	error: { cls: "wn-notice-bad", glyph: "\uf057", fallback: "x" },     // times-circle
+	info: { cls: "wn-notice-info", glyph: "\uf05a", fallback: "i" },     // info-circle
 } as const;
+
+/** Glyphs or their text fallbacks. Set by the plugin from its setting. */
+let useGlyphs = true;
+export function setNoticeGlyphs(on: boolean): void {
+	useGlyphs = on;
+}
 
 export type NoticeKind = keyof typeof KINDS;
 
@@ -50,7 +63,11 @@ function dress(notice: Notice, kind: NoticeKind): HTMLElement {
 	box.addClass("wn-root", "wn-notice", KINDS[kind].cls);
 	message.addClass("wn-notice-body");
 	message.empty();
-	setIcon(message.createSpan({ cls: "wn-notice-icon" }), KINDS[kind].icon);
+	const icon = message.createSpan({
+		cls: useGlyphs ? "wn-notice-icon wn-nf" : "wn-notice-icon is-fallback",
+		text: useGlyphs ? KINDS[kind].glyph : KINDS[kind].fallback,
+	});
+	icon.setAttribute("aria-hidden", "true");
 	return message.createSpan({ cls: "wn-notice-text" });
 }
 

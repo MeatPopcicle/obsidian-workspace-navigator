@@ -32,11 +32,19 @@ var import_obsidian8 = require("obsidian");
 // src/notify.ts
 var import_obsidian = require("obsidian");
 var KINDS = {
-  success: { cls: "wn-notice-ok", icon: "check" },
-  warn: { cls: "wn-notice-warn", icon: "alert-triangle" },
-  error: { cls: "wn-notice-bad", icon: "alert-circle" },
-  info: { cls: "wn-notice-info", icon: "info" }
+  success: { cls: "wn-notice-ok", glyph: "\uF058", fallback: "ok" },
+  // check-circle
+  warn: { cls: "wn-notice-warn", glyph: "\uF071", fallback: "!" },
+  // exclamation-triangle
+  error: { cls: "wn-notice-bad", glyph: "\uF057", fallback: "x" },
+  // times-circle
+  info: { cls: "wn-notice-info", glyph: "\uF05A", fallback: "i" }
+  // info-circle
 };
+var useGlyphs = true;
+function setNoticeGlyphs(on) {
+  useGlyphs = on;
+}
 function dress(notice, kind) {
   var _a;
   const message = notice.noticeEl;
@@ -44,7 +52,11 @@ function dress(notice, kind) {
   box.addClass("wn-root", "wn-notice", KINDS[kind].cls);
   message.addClass("wn-notice-body");
   message.empty();
-  (0, import_obsidian.setIcon)(message.createSpan({ cls: "wn-notice-icon" }), KINDS[kind].icon);
+  const icon = message.createSpan({
+    cls: useGlyphs ? "wn-notice-icon wn-nf" : "wn-notice-icon is-fallback",
+    text: useGlyphs ? KINDS[kind].glyph : KINDS[kind].fallback
+  });
+  icon.setAttribute("aria-hidden", "true");
   return message.createSpan({ cls: "wn-notice-text" });
 }
 function boxOf(notice) {
@@ -199,6 +211,7 @@ var DEFAULT_SETTINGS = {
   maintainLayoutAcrossWorkspaces: false,
   pinnedViews: [],
   showStatusBar: true,
+  nerdFontIcons: true,
   showGroupInStatusBar: true,
   highlightActiveWorkspace: true,
   showStyleSettingsInSidebar: true,
@@ -341,6 +354,11 @@ var WorkspaceNavigatorSettingTab = class extends import_obsidian3.PluginSettingT
     new import_obsidian3.Setting(appearance).setName("Keyboard-shortcut hints in switcher").setDesc("Display keyboard shortcut hints at the bottom of the switcher modal.").addToggle((toggle) => toggle.setValue(this.plugin.settings.showInstructions).onChange(async (value) => {
       this.plugin.settings.showInstructions = value;
       await this.plugin.saveSettings();
+    }));
+    new import_obsidian3.Setting(appearance).setName("Nerd Font glyphs").setDesc("Draw the notice icons and the sidebar's settings gear as Nerd Font glyphs. Turn off to show short text markers instead (i, ok, !, x, cfg) if no Nerd Font is installed. Other icons are not affected.").addToggle((toggle) => toggle.setValue(this.plugin.settings.nerdFontIcons).onChange(async (value) => {
+      this.plugin.settings.nerdFontIcons = value;
+      await this.plugin.saveSettings();
+      this.plugin.applyGlyphSetting();
     }));
     new import_obsidian3.Setting(appearance).setName("Show status-bar indicator").setDesc("Display the current workspace name in the status bar.").addToggle((toggle) => toggle.setValue(this.plugin.settings.showStatusBar).onChange(async (value) => {
       this.plugin.settings.showStatusBar = value;
@@ -496,7 +514,7 @@ var WorkspaceNavigatorSettingTab = class extends import_obsidian3.PluginSettingT
           await this.plugin.saveSettings();
           (_a2 = this.plugin.apiServer) == null ? void 0 : _a2.restart();
           this.plugin.updateStatusBar();
-          this.plugin.refreshSidebarView();
+          this.plugin.applyGlyphSetting();
           this.display();
           notify("Settings reset to defaults", "success");
         }
@@ -5358,6 +5376,25 @@ var WorkspaceManager = _WorkspaceManager;
 
 // src/workspace-sidebar-view.ts
 var import_obsidian6 = require("obsidian");
+
+// src/open-settings.ts
+function openPluginSettings(app, pluginId) {
+  try {
+    const setting = app.setting;
+    if (typeof (setting == null ? void 0 : setting.open) !== "function" || typeof (setting == null ? void 0 : setting.openTabById) !== "function")
+      return false;
+    setting.open();
+    setting.openTabById(pluginId);
+    return true;
+  } catch (err) {
+    console.debug("openPluginSettings: the settings API did not respond as expected", err);
+    return false;
+  }
+}
+var GEAR_GLYPH = "\uF013";
+var GEAR_FALLBACK = "cfg";
+
+// src/workspace-sidebar-view.ts
 var VIEW_TYPE_WORKSPACE_NAVIGATOR = "workspace-navigator-view";
 var NO_GROUP_KEY2 = "\0nogroup";
 var WorkspaceNavigatorView = class extends import_obsidian6.ItemView {
@@ -5389,8 +5426,8 @@ var WorkspaceNavigatorView = class extends import_obsidian6.ItemView {
     const container = this.containerEl.children[1];
     container.empty();
     container.addClass("wn-sidebar", "wn-root");
-    const header = container.createDiv("wn-sidebar-header");
-    this.createHeaderActions(header);
+    this.headerEl = container.createDiv("wn-sidebar-header");
+    this.createHeaderActions(this.headerEl);
     this.treeContainer = container.createDiv("wn-sidebar-tree");
     const workspaces = this.plugin.getWorkspaceManager().getWorkspaceNames();
     for (const ws of workspaces) {
@@ -5431,12 +5468,17 @@ var WorkspaceNavigatorView = class extends import_obsidian6.ItemView {
       styleBtn.setAttribute("aria-label", "Open Style Settings");
       styleBtn.addEventListener("click", () => this.plugin.openStyleSettings());
     }
-    const settingsBtn = actionsContainer.createEl("button", { cls: "wn-sidebar-action-btn" });
-    (0, import_obsidian6.setIcon)(settingsBtn, "settings");
-    settingsBtn.setAttribute("aria-label", "Open plugin settings");
+    const nerd = this.plugin.settings.nerdFontIcons;
+    const settingsBtn = actionsContainer.createEl("button", { cls: "wn-sidebar-action-btn wn-settings-gear" });
+    settingsBtn.createSpan({
+      cls: nerd ? "wn-nf" : "wn-glyph-fallback",
+      text: nerd ? GEAR_GLYPH : GEAR_FALLBACK
+    }).setAttribute("aria-hidden", "true");
+    settingsBtn.setAttribute("aria-label", "Settings");
     settingsBtn.addEventListener("click", () => {
-      this.app.setting.open();
-      this.app.setting.openTabById("workspace-navigator");
+      if (!openPluginSettings(this.app, this.plugin.manifest.id)) {
+        notify("Could not open settings from here. Open Settings, then Workspace Navigator under Community plugins.", "error");
+      }
     });
   }
   updateExpandGroupsButton(btn) {
@@ -6432,6 +6474,10 @@ var WorkspaceNavigatorView = class extends import_obsidian6.ItemView {
   // Public Refresh Method
   // ─────────────────────────────────────────────────────────────────
   refresh() {
+    if (this.headerEl) {
+      this.headerEl.empty();
+      this.createHeaderActions(this.headerEl);
+    }
     this.renderTree();
   }
   /**
@@ -6643,6 +6689,7 @@ var WorkspaceNavigator = class extends import_obsidian8.Plugin {
   // ─────────────────────────────────────────────────────────────────
   async onload() {
     await this.loadSettings();
+    setNoticeGlyphs(this.settings.nerdFontIcons);
     this.addSettingTab(new WorkspaceNavigatorSettingTab(this.app, this));
     this.registerView(
       VIEW_TYPE_WORKSPACE_NAVIGATOR,
@@ -6731,6 +6778,14 @@ var WorkspaceNavigator = class extends import_obsidian8.Plugin {
       return;
     setting.open();
     setting.openTabById("obsidian-style-settings");
+  }
+  /**
+   * Apply the "Nerd Font glyphs" setting: notices switch between glyph and
+   * text marker, and the sidebar header is rebuilt for its gear.
+   */
+  applyGlyphSetting() {
+    setNoticeGlyphs(this.settings.nerdFontIcons);
+    this.refreshSidebarView();
   }
   /**
    * Notify sidebar that a workspace was renamed (preserves collapsed state)
