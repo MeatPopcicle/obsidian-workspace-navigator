@@ -2023,7 +2023,8 @@ body.wn-hide-guides .wn-sidebar-file-item::before {
   width: var(--toggle-s-width, 34px);
   height: calc(var(--toggle-s-thumb-height, 15px) + 2 * var(--toggle-s-border-width, 2px));
   border-radius: 100px;
-  background: var(--background-modifier-border);
+  /* Obsidian's own toggle uses border-hover when off. Plain border matched the tile in Minimal dark (#262626 on #262626), leaving a bare knob (workspace-navigator, 2026-11-25). */
+  background: var(--background-modifier-border-hover);
   position: relative;
   flex: none;
   transition: background 0.15s ease;
