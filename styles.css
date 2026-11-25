@@ -1539,76 +1539,6 @@ body.wn-hide-guides .wn-sidebar-file-item::before {
 	display: none;
 }
 
-/* ─────────────────────────────────────────────────────────────────────────── */
-/* Settings panel: collapsible sections + indented dependent rows               */
-/* ─────────────────────────────────────────────────────────────────────────── */
-
-.wn-settings-section {
-	border-bottom: 1px solid var(--background-modifier-border);
-}
-
-.wn-settings-summary {
-	cursor: pointer;
-	list-style: none;
-	font-weight: var(--font-weight-semibold, 600);
-	color: var(--text-normal);
-	padding: 10px var(--size-2-1);  /* 10px vertical is the hand-tuned summary row height (no theme step between 8px and 12px) */
-}
-
-.wn-settings-summary::-webkit-details-marker {
-	display: none;
-}
-
-.wn-settings-summary::before {
-	content: '\25B8';                 /* ▸ */
-	display: inline-block;
-	width: 1.2em;
-	color: var(--text-muted);
-}
-
-.wn-settings-section[open] > .wn-settings-summary::before {
-	content: '\25BE';                 /* ▾ */
-}
-
-.wn-settings-body {
-	padding-bottom: var(--size-2-3);
-}
-
-.wn-setting-indent {
-	margin-left: 1.25em;
-	border-left: 2px solid var(--background-modifier-border);
-	padding-left: 0.75em;
-}
-
-/* Danger zone: destructive settings actions, bordered in the error color */
-.wn-danger-zone {
-	margin-top: var(--size-4-3);
-	padding: var(--size-4-1) var(--size-4-3) var(--size-4-2);
-	border: 1px solid var(--text-error);
-	border-radius: var(--wn-radius-card);
-}
-
-.wn-danger-zone-heading {
-	color: var(--text-error);
-	font-weight: var(--font-weight-semibold);
-	font-size: var(--font-ui-small);
-	margin: var(--size-2-3) 0 var(--size-2-1);
-}
-
-/* Pinned-view rows: nameless settings rows under the "Pinned sidebar views"
-   header; let the view-type input take the free width */
-.wn-pinned-view-row .setting-item-info {
-	display: none;
-}
-
-.wn-pinned-view-row .setting-item-control {
-	width: 100%;
-}
-
-.wn-pinned-view-row .setting-item-control select:first-child {
-	flex: 1 1 auto;
-}
-
 /* Sidebar first-run empty state */
 .wn-sidebar-empty {
 	display: flex;
@@ -1651,7 +1581,6 @@ body.wn-hide-guides .wn-sidebar-file-item::before {
 .wn-icon-btn-grid:focus-visible,
 .wn-color-swatch:focus-visible,
 .wn-action-btn:focus-visible,
-.wn-settings-summary:focus-visible,
 .wn-status:focus-visible,
 .wn-suggestion-item:focus-visible,
 .wn-sidebar-empty button:focus-visible {
@@ -1718,13 +1647,6 @@ body.wn-hide-guides .wn-sidebar-file-item::before {
 .wn-root.wn-notice .wn-notice-icon {
 	font-size: var(--icon-s);
 	line-height: 1;
-}
-
-/* Its text fallback ("i", "ok", "!", "x") when Nerd Font glyphs are off */
-.wn-root.wn-notice .wn-notice-icon.is-fallback {
-	font-family: var(--font-monospace);
-	font-size: var(--font-ui-smaller);
-	font-weight: var(--font-bold);
 }
 
 /* The text wraps; the icon does not move. */
@@ -1820,13 +1742,9 @@ body.wn-hide-guides .wn-sidebar-file-item::before {
 /* Nerd Font glyphs (rulebook rule 8). Used by the notice icons and the         */
 /* sidebar's settings gear. Unscoped by design: notices sit outside the         */
 /* plugin's containers. The glyphs are escapes in source, never raw bytes.      */
+/* The .wn-nf, .wn-lc and .wn-nf-text classes themselves are in the settings    */
+/* seed block at the end of this file.                                          */
 /* ─────────────────────────────────────────────────────────────────────────── */
-
-.wn-nf {
-	font-family: 'Symbols Nerd Font', 'Symbols Nerd Font Mono', var(--font-monospace);
-	font-style: normal;
-	font-weight: normal;
-}
 
 /* The gear in the sidebar header: a glyph sized like the svg icons beside it */
 .wn-sidebar-action-btn .wn-nf {
@@ -1834,13 +1752,647 @@ body.wn-hide-guides .wn-sidebar-file-item::before {
 	line-height: 1;
 }
 
-/* Its text fallback ("cfg") widens the button instead of overflowing it */
-.wn-sidebar-action-btn.wn-settings-gear:has(.wn-glyph-fallback) {
+/* Its text marker ("cfg"), shown only if no built-in icon resolves, widens
+   the button instead of overflowing it */
+.wn-sidebar-action-btn.wn-settings-gear:has(.wn-nf-text) {
 	width: auto;
 	padding: 0 var(--size-2-3);
 }
 
-.wn-glyph-fallback {
-	font-family: var(--font-monospace);
-	font-size: var(--font-ui-smaller);
+/* ==========================================================================
+/* ==========================================================================
+   Settings seed: the tile grammar (rule 4, "The settings look"). Ported from TMS 2026-11-25 (its styles.css at 3988ff5, merged as ed34a96) with the prefix changed; pairs with src/settingsControls.ts and src/icon.ts. The settings page has no .wn-root, so its tokens are set here, with TMS's values. */
+.wn-set {
+  --wn-space-0: var(--size-2-1, 2px);
+  --wn-space-1: var(--size-4-1, 4px);
+  --wn-space-2: var(--size-4-2, 8px);
+  --wn-space-3: var(--size-4-4, 16px);
+  --wn-radius-s: var(--radius-s, 4px);
+  --wn-radius-m: var(--radius-m, 8px);
+  --wn-edge: 3px;
+  --wn-font-display: var(--font-ui-medium);
+  --wn-font-label: calc(var(--font-ui-small) * 0.8);
+  --wn-font-body: var(--font-ui-small);
+  --wn-track: 0.08em;
+}
+/* ---- settings: the tile grammar (UI rulebook rule 4, "The settings look").
+   This block plus src/ui/settingsControls.ts is the liftable kit surface.
+
+   The settings page is Obsidian's and carries NO plugin colour (user ruling
+   2026-11-24): one accent, the theme's --interactive-accent, on the on
+   switch, the active segment, the slider, focus, a card's edge and the
+   capture badge. Red (--text-error) marks danger or a real fault and nothing
+   else. The Colours setting does not reach this page. ---- */
+/* Fill the settings pane: full-width section rules, cards, and strips are
+   the anchoring structure; only prose keeps a readable measure. The page is
+   its own container, so the grid can drop to one column in a narrow pane. */
+.wn-set {
+  padding-top: var(--wn-space-2);
+  container-type: inline-size;
+  container-name: wn-set;
+}
+/* Rule 9: a visible focus ring on every control. Inputs carry Obsidian's
+   focus shadow by default; it is replaced by the same ring as everything
+   else, so one focus language covers the page. */
+.wn-set :focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 1px;
+}
+.wn-set-sec {
+  margin-bottom: calc(var(--wn-space-3) * 1.5);
+}
+/* Obsidian pads and styles headings in a settings tab; the fold header is a
+   heading only for assistive technology and takes none of that. */
+.wn-set h3.wn-set-h {
+  margin: 0;
+  padding: 0;
+  border: none;
+  font-size: inherit;
+  font-weight: inherit;
+}
+.wn-set-head,
+.wn-set button.wn-set-head {
+  display: flex;
+  align-items: center;
+  gap: var(--wn-space-2);
+  width: 100%;
+  font-family: var(--font-monospace);
+  font-size: var(--wn-font-label);
+  text-transform: uppercase;
+  letter-spacing: var(--wn-track);
+  color: var(--text-muted);
+  margin-bottom: var(--wn-space-2);
+}
+/* A folding header is a real button wearing the header's look. */
+.wn-set button.wn-set-head {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: var(--wn-space-1) 0;
+  min-height: 0;
+  height: auto;
+  cursor: pointer;
+  text-align: left;
+  border-radius: var(--wn-radius-s);
+}
+.wn-set button.wn-set-head:hover .wn-set-title {
+  color: var(--text-normal);
+}
+.wn-set-chev {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-faint);
+  transition: transform 0.12s ease;
+}
+.wn-set-head[aria-expanded='true'] .wn-set-chev {
+  transform: rotate(90deg);
+}
+.wn-set-title {
+  flex: none;
+}
+/* What a folded section says at a glance; computed from the settings, and
+   only shown while the section is shut. */
+.wn-set-sum {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text-faint);
+}
+.wn-set-head[aria-expanded='true'] .wn-set-sum {
+  display: none;
+}
+.wn-set-sec.is-closed {
+  margin-bottom: var(--wn-space-2);
+}
+.wn-set-body[hidden] {
+  display: none;
+}
+.wn-set-rule {
+  flex: 1;
+  height: var(--border-width);
+  background: var(--background-modifier-border);
+}
+.wn-set p.wn-set-note {
+  color: var(--text-muted);
+  font-size: var(--wn-font-body);
+  margin: var(--wn-space-2) 0;
+  max-width: 60ch;
+}
+.wn-set-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--wn-space-2) var(--wn-space-2);
+}
+/* Rule 5: nothing jumps and nothing is cut off. One column when narrow. */
+@container wn-set (max-width: 520px) {
+  .wn-set-grid {
+    grid-template-columns: 1fr;
+  }
+  .wn-set-row {
+    grid-template-columns: auto 1fr auto;
+  }
+  .wn-set-row .wn-set-live {
+    grid-column: 2 / -1;
+    grid-row: 2;
+    white-space: normal;
+  }
+}
+/* Fields are tiles: the same containment grammar as the scope cards and the
+   danger strip, at lighter weight. A bare label + control floats; a bounded
+   one belongs. */
+.wn-set-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wn-space-2);
+  min-width: 0;
+  background: var(--background-secondary);
+  border: var(--border-width) solid var(--background-modifier-border);
+  border-radius: var(--wn-radius-m);
+  padding: var(--wn-space-2) var(--wn-space-3) var(--wn-space-3);
+}
+.wn-set-field.is-full {
+  grid-column: 1 / -1;
+}
+/* A setting governed by a switch that is off: dimmed in place, and that is
+   the only mark. No bar and no indent (user ruling 2026-11-24). */
+.wn-set .is-dim {
+  opacity: 0.45;
+}
+.wn-set-label {
+  font-family: var(--font-monospace);
+  font-size: var(--wn-font-label);
+  text-transform: uppercase;
+  letter-spacing: var(--wn-track);
+  color: var(--text-faint);
+}
+/* A field's description: a short muted line under its control. */
+.wn-set p.wn-set-desc {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--wn-font-label);
+  line-height: var(--line-height-tight);
+  max-width: 60ch;
+}
+/* A live line: what the current value does. Muted; red only for a fault. */
+.wn-set-live {
+  font-family: var(--font-monospace);
+  font-size: var(--wn-font-label);
+  color: var(--text-faint);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  border-radius: var(--wn-radius-s);
+}
+.wn-set-field > .wn-set-live {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.wn-set-live.is-fault {
+  color: var(--text-error);
+}
+/* A switch and, under it, its description. */
+.wn-set-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wn-space-1);
+  min-width: 0;
+}
+.wn-set-seg {
+  display: flex;
+  border: var(--border-width) solid var(--background-modifier-border);
+  border-radius: var(--wn-radius-s);
+  overflow: hidden;
+  width: fit-content;
+  max-width: 100%;
+}
+.wn-set .wn-set-seg button {
+  font-family: var(--font-monospace);
+  font-size: var(--wn-font-label);
+  padding: var(--wn-space-1) var(--wn-space-2);
+  color: var(--text-muted);
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  min-height: 0;
+  height: auto;
+  box-shadow: none;
+  cursor: pointer;
+}
+.wn-set .wn-set-seg button + button {
+  border-left: var(--border-width) solid var(--background-modifier-border);
+}
+.wn-set .wn-set-seg button:hover {
+  background: var(--background-modifier-hover);
+}
+.wn-set .wn-set-seg button.is-active {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+/* The ring sits inside the segment, or the group's clipping would cut it. */
+.wn-set .wn-set-seg button:focus-visible {
+  outline-offset: -2px;
+  outline-color: var(--text-normal);
+}
+/* The switch: one button holding the pill and its sentence. */
+.wn-set button.wn-set-sw {
+  display: flex;
+  align-items: center;
+  gap: var(--wn-space-2);
+  width: fit-content;
+  max-width: 100%;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+  min-height: 0;
+  height: auto;
+  cursor: pointer;
+  text-align: left;
+  white-space: normal;
+  font-size: var(--wn-font-body);
+  color: var(--text-normal);
+  border-radius: var(--wn-radius-s);
+}
+.wn-set-sw-track {
+  /* Geometry rides Obsidian toggle variables (34/15/2px here), height and
+     knob travel derived so the whole switch follows a theme that resizes
+     them. The pill radius stays literal: any value over half the height. */
+  width: var(--toggle-s-width, 34px);
+  height: calc(var(--toggle-s-thumb-height, 15px) + 2 * var(--toggle-s-border-width, 2px));
+  border-radius: 100px;
+  background: var(--background-modifier-border);
+  position: relative;
+  flex: none;
+  transition: background 0.15s ease;
+}
+.wn-set-sw-track::after {
+  content: '';
+  position: absolute;
+  top: var(--toggle-s-border-width, 2px);
+  left: var(--toggle-s-border-width, 2px);
+  width: var(--toggle-s-thumb-width, 15px);
+  height: var(--toggle-s-thumb-height, 15px);
+  border-radius: 50%;
+  background: var(--text-muted);
+  transition: left 0.15s ease, background 0.15s ease;
+}
+.wn-set-sw[aria-checked='true'] .wn-set-sw-track {
+  background: var(--interactive-accent);
+}
+.wn-set-sw[aria-checked='true'] .wn-set-sw-track::after {
+  left: calc(var(--toggle-s-width, 34px) - var(--toggle-s-thumb-width, 15px) - var(--toggle-s-border-width, 2px));
+  background: var(--text-on-accent);
+}
+.wn-set .wn-set-slider {
+  display: flex;
+  align-items: center;
+  gap: var(--wn-space-2);
+}
+.wn-set .wn-set-slider input[type='range'] {
+  accent-color: var(--interactive-accent);
+  /* Deliberate literal: a chosen control length; Obsidian has no
+     slider-length variable to ride. */
+  width: 150px;
+  max-width: 100%;
+  min-width: 0;
+}
+.wn-set-slider-val {
+  font-family: var(--font-monospace);
+  font-size: var(--wn-font-label);
+  color: var(--text-muted);
+  min-width: 3.4em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.wn-set input.wn-set-text,
+.wn-set input.wn-set-text:hover,
+.wn-set input.wn-set-text:focus {
+  width: 100%;
+  background: var(--background-primary);
+  border: var(--border-width) solid var(--background-modifier-border);
+  border-radius: var(--wn-radius-s);
+  box-shadow: none;
+  color: var(--text-normal);
+  font-size: var(--wn-font-body);
+  padding: var(--wn-space-1) var(--wn-space-2);
+  height: auto;
+}
+.wn-set input.wn-set-text.is-mono {
+  font-family: var(--font-monospace);
+}
+.wn-set button.wn-set-iconbtn {
+  background: transparent;
+  border: none;
+  min-height: 0;
+  height: auto;
+  padding: 0 var(--wn-space-1);
+  color: var(--text-faint);
+  cursor: pointer;
+  box-shadow: none;
+  position: relative;
+}
+.wn-set button.wn-set-iconbtn:hover:not(:disabled) {
+  color: var(--text-error);
+}
+.wn-set button.wn-set-iconbtn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+/* Icons on this page take the size of the text around them. */
+.wn-set .wn-lc svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Object cards: one named object, one card; its sources one homogeneous
+   list of rows; destruction in the footer, apart from the fields. */
+.wn-set-card {
+  border: var(--border-width) solid var(--background-modifier-border);
+  border-left: var(--wn-edge) solid var(--interactive-accent);
+  border-radius: var(--wn-radius-m);
+  background: var(--background-secondary);
+  padding: var(--wn-space-3) var(--wn-space-3) var(--wn-space-2);
+  margin-bottom: var(--wn-space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--wn-space-2);
+}
+.wn-set input.wn-set-card-name,
+.wn-set input.wn-set-card-name:hover,
+.wn-set input.wn-set-card-name:focus {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  color: var(--text-normal);
+  font-weight: var(--font-semibold);
+  font-size: var(--wn-font-display);
+  padding: 0;
+  height: auto;
+  width: 12em;
+  max-width: 100%;
+}
+.wn-set-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wn-space-0);
+}
+.wn-set-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  align-items: center;
+  gap: var(--wn-space-2);
+  padding: var(--wn-space-1) var(--wn-space-1);
+  border-radius: var(--wn-radius-s);
+  font-family: var(--font-monospace);
+  font-size: var(--wn-font-body);
+  color: var(--text-muted);
+  position: relative;
+}
+.wn-set-row:hover {
+  background: var(--background-modifier-hover);
+}
+.wn-set-row-icon {
+  color: var(--text-faint);
+  width: 1.1em;
+  text-align: center;
+  flex: none;
+}
+.wn-set .wn-set-row input,
+.wn-set .wn-set-row input:hover,
+.wn-set .wn-set-row input:focus {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-family: var(--font-monospace);
+  font-size: var(--wn-font-body);
+  padding: 0;
+  height: auto;
+  width: 100%;
+  min-width: 0;
+}
+.wn-set .wn-set-row input:focus {
+  color: var(--text-normal);
+}
+/* Borderless inputs show focus as an underline in the accent, in place of
+   the ring (this rule sits after the resets above so it wins over them): a ring around a borderless field reads as a box appearing. */
+.wn-set input.wn-set-card-name:focus-visible,
+.wn-set .wn-set-row input:focus-visible {
+  outline: none;
+  box-shadow: inset 0 -2px 0 var(--interactive-accent);
+}
+.wn-set-badge {
+  font-family: var(--font-monospace);
+  font-size: var(--wn-font-label);
+  text-transform: uppercase;
+  letter-spacing: var(--wn-track);
+  color: var(--interactive-accent);
+  border: var(--border-width) solid var(--interactive-accent);
+  border-radius: 100px;
+  padding: 0 var(--wn-space-2);
+  cursor: default;
+  position: relative;
+}
+/* The add affordance: a ghost row inside the collection it adds to. */
+.wn-set button.wn-set-ghost {
+  display: flex;
+  align-items: center;
+  gap: var(--wn-space-2);
+  width: 100%;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  min-height: 0;
+  height: auto;
+  padding: var(--wn-space-1) var(--wn-space-1);
+  border-radius: var(--wn-radius-s);
+  font-family: var(--font-monospace);
+  font-size: var(--wn-font-body);
+  color: var(--text-faint);
+  cursor: pointer;
+  text-align: left;
+  justify-content: flex-start;
+}
+.wn-set button.wn-set-ghost:hover {
+  color: var(--interactive-accent);
+}
+/* Adding a whole card: the same ghost, dashed and full width. */
+.wn-set button.wn-set-ghost.is-big {
+  justify-content: center;
+  font-size: var(--wn-font-label);
+  border: var(--border-width) dashed var(--background-modifier-border);
+  border-radius: var(--wn-radius-m);
+  padding: var(--wn-space-2);
+}
+.wn-set button.wn-set-ghost.is-big:hover {
+  border-color: var(--interactive-accent);
+}
+.wn-set-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--wn-space-2);
+  border-top: var(--border-width) solid var(--background-modifier-border);
+  padding-top: var(--wn-space-2);
+}
+.wn-set button.wn-set-linkbtn {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  min-height: 0;
+  height: auto;
+  padding: 0 var(--wn-space-1);
+  font-size: var(--wn-font-label);
+  color: var(--text-muted);
+  cursor: pointer;
+  border-radius: var(--wn-radius-s);
+}
+.wn-set button.wn-set-linkbtn:hover:not(:disabled) {
+  color: var(--text-error);
+}
+.wn-set button.wn-set-linkbtn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Danger: a slim red strip, not a shouting box. */
+.wn-set-danger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--wn-space-2) var(--wn-space-3);
+  border-left: var(--wn-edge) solid var(--text-error);
+  background: var(--background-secondary);
+  border-radius: var(--wn-radius-s);
+  padding: var(--wn-space-2) var(--wn-space-3);
+}
+.wn-set button.wn-set-btn-warn {
+  background: transparent;
+  border: var(--border-width) solid var(--text-error);
+  border-radius: var(--wn-radius-s);
+  color: var(--text-error);
+  font-size: var(--wn-font-body);
+  padding: var(--wn-space-1) var(--wn-space-3);
+  min-height: 0;
+  height: auto;
+  box-shadow: none;
+  cursor: pointer;
+}
+.wn-set button.wn-set-btn-warn:focus-visible {
+  outline-color: var(--text-error);
+}
+
+/* Icons: Nerd Font glyphs (rule 8), or plain text when the setting is off. */
+.wn-nf {
+  font-family: 'Symbols Nerd Font', 'Symbols Nerd Font Mono', var(--font-monospace);
+  font-size: 14px;
+  line-height: 1;
+  width: 16px;
+  text-align: center;
+  display: inline-block;
+  flex: none;
+  font-style: normal;
+  font-weight: 400;
+}
+/* The Nerd Font switch off: Obsidian's own icon, drawn by setIcon into the
+   same box the glyph would have had (the element carries .wn-nf too). */
+.wn-lc {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.wn-lc svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.wn-nf-text {
+  font-size: var(--font-smallest);
+  line-height: 1;
+  flex: none;
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   Settings extras: what Workspace Navigator adds on top of the seed above.
+   Nothing here restyles a seed class; each rule is a control the seed lacks. */
+
+/* A styled native dropdown, for a choice whose list is open-ended. */
+.wn-set select.wn-set-select {
+  width: 100%;
+  max-width: 100%;
+  font-size: var(--wn-font-body);
+}
+.wn-set select.wn-set-select.is-mono {
+  font-family: var(--font-monospace);
+}
+
+/* Pinned views: rows inside one card. The view picker takes the free width;
+   the note beside it ("not set", "not loaded") is muted, never red. */
+.wn-set-pins:empty {
+  display: none;
+}
+.wn-set-pins {
+  gap: var(--wn-space-2);
+  margin-bottom: var(--wn-space-1);
+}
+.wn-set-pin {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--wn-space-2);
+}
+.wn-set .wn-set-pin select.wn-set-select {
+  flex: 1 1 12em;
+  width: auto;
+  min-width: 0;
+}
+.wn-set-pin .wn-set-live:empty {
+  display: none;
+}
+
+/* A row of buttons with a line of text beside them. */
+.wn-set-btnrow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--wn-space-2);
+}
+.wn-set .wn-set-btnrow p.wn-set-desc {
+  margin: 0;
+  flex: 1 1 12em;
+}
+
+/* The API token, shown whole so it can be selected and copied. */
+.wn-set-token {
+  flex: 1 1 16em;
+  min-width: 0;
+  font-family: var(--font-monospace);
+  font-size: var(--wn-font-body);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+/* A real fault: a value the plugin cannot use (the API port). */
+.wn-set input.wn-set-text.is-fault,
+.wn-set input.wn-set-text.is-fault:hover,
+.wn-set input.wn-set-text.is-fault:focus {
+  border-color: var(--text-error);
+}
+
+/* The danger rows stack, with the debug and Reset strip last. */
+.wn-set-dangers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wn-space-2);
+}
+.wn-set-danger > .wn-set-item,
+.wn-set-danger > p.wn-set-desc {
+  flex: 1 1 16em;
+  min-width: 0;
 }

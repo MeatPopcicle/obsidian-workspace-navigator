@@ -2,10 +2,12 @@
 // SETTINGS CONFIGURATION
 // ═══════════════════════════════════════════════════════════════════════════════
 
-import { App, PluginSettingTab, Setting } from 'obsidian';
+import { App, PluginSettingTab } from 'obsidian';
 import { notify } from './notify';
 import WorkspaceNavigator from './main';
 import { createConfirmationDialog, createTypedConfirmationDialog } from './confirm-modal';
+import { IconDef, drawIcon } from './icon';
+import { StSection, stDanger, stDependents, stField, stGhost, stGrid, stIconButton, stLive, stSection, stSegmented, stSwitchLabeled, stText } from './settingsControls';
 
 // ───────────────────────────────────────────────────────────────────────────────
 // Settings Interface
@@ -97,146 +99,162 @@ function generateToken(): string {
 
 // ───────────────────────────────────────────────────────────────────────────────
 // Settings Tab
+//
+// The tile grammar (UI rulebook rule 4, "The settings look"). The controls are
+// the kit seed in ./settingsControls and ./icon, copied with only the prefix
+// changed; what this plugin adds on top (a styled dropdown, the pinned-view
+// rows, plain buttons) is in this file and in the "settings extras" block of
+// styles.css.
+//
+// Every control updates in place. display() runs again only after an action
+// that replaces the settings wholesale (Reset to defaults, Delete all).
+//
+// Obsidian 1.15.1 reads a member named `icon` on a settings tab at
+// registration and silently drops the tab, so this class must never have one.
 // ───────────────────────────────────────────────────────────────────────────────
+
+/** Icons this page draws: glyph, Obsidian's own icon when the switch is off, then text. */
+const SET_ICONS = {
+	chevron: { glyph: '\uf054', lucide: ['chevron-right'], text: '\u203a' },
+	add:     { glyph: '\uf067', lucide: ['plus'], text: '+' },
+	remove:  { glyph: '\uf00d', lucide: ['x'], text: '\u00d7' },
+} as const satisfies Record<string, IconDef>;
+
+/** Where the open and folded sections are remembered, per vault and device. */
+const FOLD_KEY = 'workspace-navigator-settings-folds';
+
+const PORT_MIN = 1024;
+const PORT_MAX = 65535;
+
+const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+/** A styled native dropdown, for a choice whose list is open-ended. */
+function stSelect(options: Array<[string, string]>, value: string, label: string, onChange: (v: string) => void): HTMLSelectElement {
+	const sel = createEl('select', { cls: 'dropdown wn-set-select', attr: { 'aria-label': label } });
+	for (const [v, text] of options) sel.createEl('option', { text, attr: { value: v } });
+	sel.value = value;
+	sel.addEventListener('change', () => onChange(sel.value));
+	return sel;
+}
 
 export class WorkspaceNavigatorSettingTab extends PluginSettingTab {
 	plugin: WorkspaceNavigator;
-	// Which sections the user has open, by title. display() rebuilds the whole
-	// tab, and without this every rebuild snapped the sections back to their
-	// defaults (rulebook section 4).
-	private sectionOpen: Map<string, boolean> = new Map();
+	/** Open or folded, by section key. Absent means the section's default. */
+	private folds: Record<string, boolean> = {};
 
 	constructor(app: App, plugin: WorkspaceNavigator) {
 		super(app, plugin);
 		this.plugin = plugin;
+		const saved = this.app.loadLocalStorage(FOLD_KEY);
+		if (saved && typeof saved === 'object') this.folds = saved as Record<string, boolean>;
 	}
 
 	display(): void {
 		const { containerEl } = this;
+		const plugin = this.plugin;
+		const s = plugin.settings;
+		const manager = plugin.getWorkspaceManager();
+
 		containerEl.empty();
-		containerEl.addClass('wn-root');
+		containerEl.removeClass('wn-root');
+		containerEl.addClass('wn-set');
 
-		// A collapsible section (native <details>); returns the body element to
-		// append Settings into. Top sections start open; advanced ones collapsed.
-		const section = (title: string, collapsed = false): HTMLElement => {
-			const details = containerEl.createEl('details', { cls: 'wn-settings-section' });
-			if (this.sectionOpen.get(title) ?? !collapsed) details.setAttribute('open', '');
-			details.addEventListener('toggle', () => this.sectionOpen.set(title, details.open));
-			details.createEl('summary', { cls: 'wn-settings-summary', text: title });
-			return details.createDiv('wn-settings-body');
-		};
-		// Mark a setting as an indented dependent (sub-option) and set its
-		// initial visibility. Toggle .settingEl.style.display to show/hide later.
-		const dependent = (setting: Setting, visible: boolean): Setting => {
-			setting.settingEl.addClass('wn-setting-indent');
-			setting.settingEl.style.display = visible ? '' : 'none';
-			return setting;
+		// Icons are redrawn in place when the Nerd Font switch changes.
+		const redraws: Array<() => void> = [];
+		const draw = (def: IconDef) => (el: HTMLElement): void => {
+			const once = () => { if (el.isConnected) drawIcon(el, def, plugin.settings.nerdFontIcons); };
+			redraws.push(once);
+			drawIcon(el, def, plugin.settings.nerdFontIcons);
 		};
 
-		// ── Saving & layout ──────────────────────────────────────────────
-		const saving = section('Saving & layout');
+		const sections: StSection[] = [];
+		/** Persist, then recompute every folded header's summary from the settings. */
+		const save = async (): Promise<void> => {
+			await plugin.saveSettings();
+			for (const sec of sections) sec.refresh();
+		};
+		const section = (key: string, title: string, openByDefault: boolean, summary: () => string): HTMLElement => {
+			const sec = stSection(containerEl, title, {
+				open:    this.folds[key] ?? openByDefault,
+				summary,
+				chevron: draw(SET_ICONS.chevron),
+				onToggle: (open) => {
+					this.folds[key] = open;
+					this.app.saveLocalStorage(FOLD_KEY, this.folds);
+				},
+			});
+			sections.push(sec);
+			return sec.body;
+		};
+		const onOff = (v: boolean): string => (v ? 'on' : 'off');
 
-		new Setting(saving)
-			.setName('Remember navigation layout per workspace')
-			.setDesc('Each workspace remembers its own navigation panel state (sidebar, active tab, folder expansion). When off, navigation state carries over from the previous workspace.')
-			.addToggle(toggle => toggle
-				.setValue(this.plugin.settings.rememberNavigationLayout)
-				.onChange(async (value) => {
-					this.plugin.settings.rememberNavigationLayout = value;
-					await this.plugin.saveSettings();
-					maintainSetting.settingEl.style.display = value ? '' : 'none';
-				}));
+		// ── Saving and layout ────────────────────────────────────────────
+		const saving = stGrid(section('saving', 'Saving and layout', true, () => {
+			const layout = s.rememberNavigationLayout ? 'layout per workspace' : 'layout carries over';
+			const auto = s.autoSaveOnSwitch && s.autoSaveOnLayoutChange ? 'on'
+				: s.autoSaveOnSwitch ? 'on switch'
+				: s.autoSaveOnLayoutChange ? 'on layout change'
+				: 'off';
+			return `${layout}, auto-save ${auto}`;
+		}));
 
-		const maintainSetting = dependent(
-			new Setting(saving)
-				.setName('Maintain layout across workspaces')
-				.setDesc('Keep the current navigation layout when switching, instead of loading each workspace\'s saved layout.')
-				.addToggle(toggle => toggle
-					.setValue(this.plugin.settings.maintainLayoutAcrossWorkspaces)
-					.onChange(async (value) => {
-						this.plugin.settings.maintainLayoutAcrossWorkspaces = value;
-						await this.plugin.saveSettings();
-					})),
-			this.plugin.settings.rememberNavigationLayout
-		);
+		const maintain = stSwitchLabeled('Maintain layout across workspaces', s.maintainLayoutAcrossWorkspaces, async (v) => {
+			s.maintainLayoutAcrossWorkspaces = v;
+			await save();
+		}, 'Keep the current navigation layout when switching, instead of loading each workspace\'s saved layout.');
+		const remember = stSwitchLabeled('Remember navigation layout per workspace', s.rememberNavigationLayout, async (v) => {
+			s.rememberNavigationLayout = v;
+			stDependents([maintain], v);
+			await save();
+		}, 'Each workspace remembers its own navigation panel state (sidebar, active tab, folder expansion). When off, navigation state carries over from the previous workspace.');
+		stDependents([maintain], s.rememberNavigationLayout);
+		stField(saving, 'Navigation layout', [remember, maintain]);
 
-		new Setting(saving)
-			.setName('Auto-save on workspace switch')
-			.setDesc('Automatically save the current workspace layout before switching to another.')
-			.addToggle(toggle => toggle
-				.setValue(this.plugin.settings.autoSaveOnSwitch)
-				.onChange(async (value) => {
-					this.plugin.settings.autoSaveOnSwitch = value;
-					await this.plugin.saveSettings();
-				}));
-
-		new Setting(saving)
-			.setName('Auto-save on layout change')
-			.setDesc('Automatically save whenever the layout changes (panels, panes, folders). Can result in frequent saves.')
-			.addToggle(toggle => toggle
-				.setValue(this.plugin.settings.autoSaveOnLayoutChange)
-				.onChange(async (value) => {
-					this.plugin.settings.autoSaveOnLayoutChange = value;
-					await this.plugin.saveSettings();
-				}));
+		stField(saving, 'Auto-save', [
+			stSwitchLabeled('Auto-save on workspace switch', s.autoSaveOnSwitch, async (v) => {
+				s.autoSaveOnSwitch = v;
+				await save();
+			}, 'Automatically save the current workspace layout before switching to another.'),
+			stSwitchLabeled('Auto-save on layout change', s.autoSaveOnLayoutChange, async (v) => {
+				s.autoSaveOnLayoutChange = v;
+				await save();
+			}, 'Automatically save when the layout changes (panels, panes, folders). Can result in frequent saves.'),
+		]);
 
 		// ── Workspaces ───────────────────────────────────────────────────
-		const workspaces = section('Workspaces');
+		const workspaces = stGrid(section('workspaces', 'Workspaces', true, () =>
+			`${s.manualSortOrder ? 'manual' : 'alphabetical'} order` + (s.defaultGroup ? `, new ones go to ${s.defaultGroup}` : '')));
 
-		const getSortDescription = (isManual: boolean) =>
-			isManual
-				? 'Currently: Manual order — drag workspaces to reorder within groups.'
-				: 'Currently: Alphabetical order (A-Z, 0-9).';
+		stField(workspaces, 'Sort order',
+			stSegmented<'manual' | 'alpha'>([['manual', 'Manual'], ['alpha', 'Alphabetical']], s.manualSortOrder ? 'manual' : 'alpha', async (v) => {
+				s.manualSortOrder = v === 'manual';
+				await save();
+			}),
+			{ desc: 'Manual: drag workspaces to reorder within groups. Alphabetical: A-Z, 0-9.' });
 
-		const sortSetting = new Setting(workspaces)
-			.setName('Manual sort order')
-			.setDesc(getSortDescription(this.plugin.settings.manualSortOrder))
-			.addToggle(toggle => toggle
-				.setValue(this.plugin.settings.manualSortOrder)
-				.onChange(async (value) => {
-					this.plugin.settings.manualSortOrder = value;
-					await this.plugin.saveSettings();
-					sortSetting.setDesc(getSortDescription(value));
-				}));
+		const groups = manager.getGroups();
+		// If the saved default points at a group that no longer exists, reset
+		// to (None) instead of silently assigning to a ghost group.
+		if (s.defaultGroup && !groups.includes(s.defaultGroup)) {
+			s.defaultGroup = '';
+			void plugin.saveSettings();
+		}
+		stField(workspaces, 'Default group for new workspaces',
+			stSelect([['', '(None)'], ...groups.map((g): [string, string] => [g, g])], s.defaultGroup, 'Default group for new workspaces', async (v) => {
+				s.defaultGroup = v;
+				await save();
+			}),
+			{ desc: 'Automatically assign new workspaces to this group.' });
 
-		new Setting(workspaces)
-			.setName('Default group for new workspaces')
-			.setDesc('Automatically assign new workspaces to this group.')
-			.addDropdown(dropdown => {
-				const groups = this.plugin.getWorkspaceManager().getGroups();
-				dropdown.addOption('', '(None)');
-				for (const group of groups) {
-					dropdown.addOption(group, group);
-				}
-				// If the saved default points at a group that no longer exists,
-				// reset to (None) instead of silently assigning to a ghost group.
-				if (this.plugin.settings.defaultGroup && !groups.includes(this.plugin.settings.defaultGroup)) {
-					this.plugin.settings.defaultGroup = '';
-					this.plugin.saveSettings();
-				}
-				dropdown.setValue(this.plugin.settings.defaultGroup);
-				dropdown.onChange(async (value) => {
-					this.plugin.settings.defaultGroup = value;
-					await this.plugin.saveSettings();
-				});
-			});
-
-		new Setting(workspaces)
-			.setName('Pinned sidebar views')
-			.setDesc('Views added to any workspace that loads without them, as a background tab. Existing workspaces pick a pin up when next visited, or all at once via the "Add pinned views to every workspace" command.')
-			.addButton(button => button
-				.setButtonText('Add pinned view')
-				.onClick(async () => {
-					this.plugin.settings.pinnedViews.push({ viewType: '', side: 'right' });
-					await this.plugin.saveSettings();
-					this.display();
-				}));
+		// ── Pinned sidebar views ─────────────────────────────────────────
+		const pinsBody = section('pins', 'Pinned sidebar views', true, () =>
+			s.pinnedViews.length === 0 ? 'none pinned' : `${s.pinnedViews.length} pinned`);
 
 		// Pinnable view types: everything registered right now, minus the
-		// file-content viewers (anything a file extension maps to is a tab
-		// for opening files, not a sidebar pane) and Obsidian's own
-		// release-notes view. A saved pin whose plugin is currently
-		// disabled stays listed so it is not silently lost.
+		// file-content viewers (anything a file extension maps to is a tab for
+		// opening files, not a sidebar pane) and Obsidian's own release-notes
+		// view. A saved pin whose plugin is currently disabled stays listed so
+		// it is not silently lost.
 		const fileViewTypes = new Set<string>(
 			Object.values((this.app as any).viewRegistry?.typeByExtension ?? {}) as string[]);
 		fileViewTypes.add('release-notes');
@@ -244,377 +262,325 @@ export class WorkspaceNavigatorSettingTab extends PluginSettingTab {
 			.filter(t => !fileViewTypes.has(t))
 			.sort();
 
-		this.plugin.settings.pinnedViews.forEach((pin, index) => {
-			const row = new Setting(workspaces)
-				.addDropdown(dropdown => {
-					dropdown.addOption('', '(choose a view)');
-					for (const t of pinnableTypes) {
-						dropdown.addOption(t, t);
-					}
-					if (pin.viewType && !pinnableTypes.includes(pin.viewType)) {
-						dropdown.addOption(pin.viewType, `${pin.viewType} (not loaded)`);
-					}
-					dropdown.setValue(pin.viewType);
-					dropdown.onChange(async (value) => {
-						pin.viewType = value;
-						await this.plugin.saveSettings();
-					});
-				})
-				.addDropdown(dropdown => dropdown
-					.addOption('right', 'Right sidebar')
-					.addOption('left', 'Left sidebar')
-					.setValue(pin.side)
-					.onChange(async (value) => {
-						pin.side = value as PinnedView['side'];
-						await this.plugin.saveSettings();
-					}))
-				.addExtraButton(button => button
-					.setIcon('trash-2')
-					.setTooltip('Remove this pinned view')
-					.onClick(async () => {
-						this.plugin.settings.pinnedViews.splice(index, 1);
-						await this.plugin.saveSettings();
-						this.display();
-					}));
-			row.settingEl.addClass('wn-pinned-view-row');
+		// One card for the whole list: a pin has two fields and no name.
+		const pinCard = pinsBody.createDiv({ cls: 'wn-set-card' });
+		pinCard.createEl('p', {
+			cls:  'wn-set-desc',
+			text: 'Views added to any workspace that loads without them, as a background tab. Existing workspaces pick a pin up when next visited, or all at once via the "Add pinned views to every workspace" command.',
 		});
+		const pinRows = pinCard.createDiv({ cls: 'wn-set-rows wn-set-pins' });
+
+		/** Redraw the rows. `focus` says which row's view picker takes focus afterwards (-1: the add row). */
+		const renderPins = (focus?: number): void => {
+			pinRows.empty();
+			s.pinnedViews.forEach((pin, index) => {
+				const row = pinRows.createDiv({ cls: 'wn-set-pin' });
+				const state = stLive('');
+				const say = (): void => {
+					state.set(pin.viewType === '' ? 'not set' : pinnableTypes.includes(pin.viewType) ? '' : 'not loaded');
+				};
+				const options: Array<[string, string]> = [['', '(choose a view)'], ...pinnableTypes.map((t): [string, string] => [t, t])];
+				if (pin.viewType && !pinnableTypes.includes(pin.viewType)) options.push([pin.viewType, pin.viewType]);
+				const view = stSelect(options, pin.viewType, 'View', async (v) => {
+					pin.viewType = v;
+					say();
+					await save();
+				});
+				view.addClass('is-mono');
+				row.appendChild(view);
+				row.appendChild(state.el);
+				say();
+				const side = stSegmented<PinnedView['side']>([['left', 'Left'], ['right', 'Right']], pin.side, async (v) => {
+					pin.side = v;
+					await save();
+				});
+				side.setAttribute('aria-label', 'Sidebar');
+				row.appendChild(side);
+				stIconButton(row, 'Remove this pinned view', async () => {
+					s.pinnedViews.splice(index, 1);
+					await save();
+					renderPins(Math.min(index, s.pinnedViews.length - 1));
+				}, draw(SET_ICONS.remove));
+				if (focus === index) view.focus();
+			});
+			if (focus === -1) addPin.focus();
+		};
+		const addPin = stGhost(pinCard, 'add a pinned view', async () => {
+			s.pinnedViews.push({ viewType: '', side: 'right' });
+			await save();
+			renderPins(s.pinnedViews.length - 1);
+		}, { icon: draw(SET_ICONS.add) });
+		renderPins();
 
 		// ── Appearance ───────────────────────────────────────────────────
-		const appearance = section('Appearance');
+		const appearance = stGrid(section('appearance', 'Appearance', true, () =>
+			`status bar ${onOff(s.showStatusBar)}, Nerd Font ${onOff(s.nerdFontIcons)}`));
 
-		new Setting(appearance)
-			.setName('Highlight active workspace')
-			.setDesc('Emphasize the current workspace in the sidebar and switcher with an accent bar and tinted background. Leaves your custom name colors untouched; the checkmark shows regardless.')
-			.addToggle(toggle => toggle
-				.setValue(this.plugin.settings.highlightActiveWorkspace)
-				.onChange(async (value) => {
-					this.plugin.settings.highlightActiveWorkspace = value;
-					await this.plugin.saveSettings();
-					this.plugin.refreshSidebarView();
-				}));
+		stField(appearance, 'Switcher and sidebar', [
+			stSwitchLabeled('Highlight active workspace', s.highlightActiveWorkspace, async (v) => {
+				s.highlightActiveWorkspace = v;
+				await save();
+				plugin.refreshSidebarView();
+			}, 'Emphasize the current workspace in the sidebar and switcher with an accent bar and tinted background. Leaves your custom name colors untouched; the checkmark shows regardless.'),
+			stSwitchLabeled('Keyboard-shortcut hints in switcher', s.showInstructions, async (v) => {
+				s.showInstructions = v;
+				await save();
+			}, 'Display keyboard shortcut hints at the bottom of the switcher modal.'),
+			stSwitchLabeled('Show search box in switcher', s.showSearchBox, async (v) => {
+				s.showSearchBox = v;
+				await save();
+			}, 'Show the search box at the top of the switcher.'),
+		]);
 
-		new Setting(appearance)
-			.setName('Transparent switcher modal')
-			.setDesc('Make the switcher modal transparent and borderless, showing workspace cards floating over the editor.')
-			.addToggle(toggle => toggle
-				.setValue(this.plugin.settings.transparentModal)
-				.onChange(async (value) => {
-					this.plugin.settings.transparentModal = value;
-					await this.plugin.saveSettings();
-				}));
+		const statusGroup = stSwitchLabeled('Show group in status bar', s.showGroupInStatusBar, async (v) => {
+			s.showGroupInStatusBar = v;
+			await save();
+			plugin.updateStatusBar();
+		}, 'Also show the active workspace\'s group (e.g. "Group \u203a Workspace").');
+		stDependents([statusGroup], s.showStatusBar);
+		stField(appearance, 'Status bar', [
+			stSwitchLabeled('Show status-bar indicator', s.showStatusBar, async (v) => {
+				s.showStatusBar = v;
+				stDependents([statusGroup], v);
+				await save();
+				plugin.updateStatusBar();
+			}, 'Display the current workspace name in the status bar.'),
+			statusGroup,
+		]);
 
-		new Setting(appearance)
-			.setName('Keyboard-shortcut hints in switcher')
-			.setDesc('Display keyboard shortcut hints at the bottom of the switcher modal.')
-			.addToggle(toggle => toggle
-				.setValue(this.plugin.settings.showInstructions)
-				.onChange(async (value) => {
-					this.plugin.settings.showInstructions = value;
-					await this.plugin.saveSettings();
-				}));
+		stField(appearance, 'Icons',
+			stSwitchLabeled('Nerd Font glyphs', s.nerdFontIcons, async (v) => {
+				s.nerdFontIcons = v;
+				await save();
+				plugin.applyGlyphSetting();
+				for (const redraw of redraws) redraw();
+			}, 'Draw this plugin\'s notice icons, the sidebar\'s settings gear and the icons on this page as Nerd Font glyphs. Turn off to use Obsidian\'s built-in icons instead, if no Nerd Font is installed. Other icons are not affected.'));
 
-		new Setting(appearance)
-			.setName('Nerd Font glyphs')
-			.setDesc('Draw the notice icons and the sidebar\'s settings gear as Nerd Font glyphs. Turn off to show short text markers instead (i, ok, !, x, cfg) if no Nerd Font is installed. Other icons are not affected.')
-			.addToggle(toggle => toggle
-				.setValue(this.plugin.settings.nerdFontIcons)
-				.onChange(async (value) => {
-					this.plugin.settings.nerdFontIcons = value;
-					await this.plugin.saveSettings();
-					this.plugin.applyGlyphSetting();
-				}));
-
-		new Setting(appearance)
-			.setName('Show status-bar indicator')
-			.setDesc('Display the current workspace name in the status bar.')
-			.addToggle(toggle => toggle
-				.setValue(this.plugin.settings.showStatusBar)
-				.onChange(async (value) => {
-					this.plugin.settings.showStatusBar = value;
-					await this.plugin.saveSettings();
-					this.plugin.updateStatusBar();
-					statusGroupSetting.settingEl.style.display = value ? '' : 'none';
-				}));
-
-		const statusGroupSetting = dependent(
-			new Setting(appearance)
-				.setName('Show group in status bar')
-				.setDesc('Also show the active workspace\'s group (e.g. "Group › Workspace").')
-				.addToggle(toggle => toggle
-					.setValue(this.plugin.settings.showGroupInStatusBar)
-					.onChange(async (value) => {
-						this.plugin.settings.showGroupInStatusBar = value;
-						await this.plugin.saveSettings();
-						this.plugin.updateStatusBar();
-					})),
-			this.plugin.settings.showStatusBar
-		);
-
-		// ── Theming (Style Settings) ─────────────────────────────────────
-		const theming = section('Theming (Style Settings)');
-		const ssRow = new Setting(theming).setName('Style Settings');
-		if (this.plugin.isStyleSettingsEnabled()) {
-			ssRow
-				.setDesc('Theme the active highlight, guide lines, density, and sizing.')
-				.addButton(button => button
-					.setButtonText('Open Style Settings')
-					.setCta()
-					.onClick(() => this.plugin.openStyleSettings()));
-
-			dependent(
-				new Setting(theming)
-					.setName('Show shortcut button in sidebar')
-					.setDesc('Add a button to the sidebar header that opens Style Settings.')
-					.addToggle(toggle => toggle
-						.setValue(this.plugin.settings.showStyleSettingsInSidebar)
-						.onChange(async (value) => {
-							this.plugin.settings.showStyleSettingsInSidebar = value;
-							await this.plugin.saveSettings();
-							this.plugin.refreshSidebarView();
-						})),
-				true
-			);
-
-			dependent(
-				new Setting(theming)
-					.setName('Show shortcut button in switcher')
-					.setDesc('Add a button to the switcher modal that opens Style Settings.')
-					.addToggle(toggle => toggle
-						.setValue(this.plugin.settings.showStyleSettingsInModal)
-						.onChange(async (value) => {
-							this.plugin.settings.showStyleSettingsInModal = value;
-							await this.plugin.saveSettings();
-						})),
-				true
-			);
-		} else {
-			ssRow.setDesc('Install the community plugin "Style Settings" to theme Workspace Navigator (active highlight, guide lines, density, sizing).');
+		// Style Settings: one full-width tile that closes the section.
+		const hasStyleSettings = plugin.isStyleSettingsEnabled();
+		const styleRow = createDiv({ cls: 'wn-set-btnrow' });
+		const styleBtn = styleRow.createEl('button', { cls: 'mod-cta', text: 'Open Style Settings', attr: { type: 'button' } });
+		styleBtn.addEventListener('click', () => plugin.openStyleSettings());
+		styleRow.createEl('p', {
+			cls:  'wn-set-desc',
+			text: hasStyleSettings
+				? 'Theme the active highlight, guide lines, density, and sizing.'
+				: 'Install the community plugin "Style Settings" to theme Workspace Navigator (active highlight, guide lines, density, sizing).',
+		});
+		const styleShortcut = stSwitchLabeled('Show shortcut button in sidebar', s.showStyleSettingsInSidebar, async (v) => {
+			s.showStyleSettingsInSidebar = v;
+			await save();
+			plugin.refreshSidebarView();
+		}, 'Add a button to the sidebar header that opens Style Settings.');
+		stField(appearance, 'Style Settings', [styleRow, styleShortcut], { full: true });
+		if (!hasStyleSettings) {
+			styleBtn.disabled = true;
+			stDependents([styleShortcut], false);
 		}
 
-		// ── Import & backup (advanced, collapsed) ────────────────────────
-		const importBackup = section('Import & backup', true);
+		// ── Import and backup (starts folded) ────────────────────────────
+		const importBackup = stGrid(section('import', 'Import and backup', false, () =>
+			`import, backup ${onOff(s.autoBackupEnabled)}`));
 
-		new Setting(importBackup)
-			.setName('Import from Obsidian core Workspaces plugin')
-			.setDesc('Import all workspaces from the built-in Workspaces plugin (.obsidian/workspaces.json). Existing workspaces with the same name are skipped.')
-			.addButton(button => button
-				.setButtonText('Import')
-				.onClick(async () => {
-					const result = await this.plugin.getWorkspaceManager().importFromCorePlugin(false);
-					await this.plugin.saveSettings();
+		const reportImport = (result: { imported: string[]; skipped: string[] }): void => {
+			if (result.imported.length > 0) {
+				notify(`Imported ${plural(result.imported.length, 'workspace')}: ${result.imported.join(', ')}`, 'success');
+			}
+			if (result.skipped.length > 0) {
+				notify(`Skipped ${plural(result.skipped.length, 'existing workspace')}`);
+			}
+			if (result.imported.length === 0 && result.skipped.length === 0) {
+				notify('No workspaces to import');
+			}
+		};
+		const importRow = createDiv({ cls: 'wn-set-btnrow' });
+		importRow.createEl('button', { text: 'Import', attr: { type: 'button' } }).addEventListener('click', async () => {
+			const result = await manager.importFromCorePlugin(false);
+			await save();
+			reportImport(result);
+		});
+		// The destructive variant stays beside the ordinary action, outlined in red.
+		importRow.createEl('button', { cls: 'wn-set-btn-warn', text: 'Import and overwrite', attr: { type: 'button' } }).addEventListener('click', () => {
+			const count = manager.getWorkspaceNames().length;
+			createConfirmationDialog(this.app, {
+				title: 'Overwrite all workspaces?',
+				text:  `Delete all ${plural(count, 'existing workspace')} and replace them with the ones from the core plugin? This cannot be undone.`,
+				cta:   'Delete and import',
+				onAccept: async () => {
+					const result = await manager.importFromCorePlugin(true);
+					await save();
+					reportImport({ imported: result.imported, skipped: [] });
+				},
+			});
+		});
+		stField(importBackup, 'Obsidian core Workspaces plugin', importRow, {
+			desc: 'Import all workspaces from the built-in Workspaces plugin (.obsidian/workspaces.json). Import skips existing workspaces with the same name. Import and overwrite deletes all existing workspaces first.',
+		});
 
-					if (result.imported.length > 0) {
-						notify(`Imported ${result.imported.length} workspace(s): ${result.imported.join(', ')}`, 'success');
-					}
-					if (result.skipped.length > 0) {
-						notify(`Skipped ${result.skipped.length} existing workspace(s)`);
-					}
-					if (result.imported.length === 0 && result.skipped.length === 0) {
-						notify('No workspaces to import');
-					}
-				}));
+		const backupPath = createDiv({ cls: 'wn-set-item' });
+		const backupInput = stText(s.autoBackupPath, 'Enter absolute path...', async (v) => {
+			s.autoBackupPath = v;
+			await save();
+		}, { mono: true });
+		backupInput.setAttribute('aria-label', 'Backup folder');
+		backupPath.appendChild(backupInput);
+		backupPath.createEl('p', {
+			cls:  'wn-set-desc',
+			text: 'Backup folder. Absolute path where the backup file is saved (e.g. /home/user/backups or C:\\backups). Leave empty to use the vault root.',
+		});
+		stDependents([backupPath], s.autoBackupEnabled);
+		stField(importBackup, 'Backup', [
+			stSwitchLabeled('Auto-backup on save', s.autoBackupEnabled, async (v) => {
+				s.autoBackupEnabled = v;
+				stDependents([backupPath], v);
+				await save();
+			}, 'Automatically write a backup of all settings and workspaces when configuration changes. Desktop only.'),
+			backupPath,
+		]);
 
-		new Setting(importBackup)
-			.setName('Import and overwrite')
-			.setDesc('Import all workspaces from the core plugin. WARNING: deletes all existing workspaces first.')
-			.addButton(button => button
-				.setButtonText('Import (Overwrite)')
-				.setWarning()
-				.onClick(async () => {
-					const existingCount = this.plugin.getWorkspaceManager().getWorkspaceNames().length;
+		// ── Local API (starts folded) ────────────────────────────────────
+		const api = stGrid(section('api', 'Local API (automation)', false, () =>
+			s.apiEnabled ? `on, port ${s.apiPort}` : 'off'));
 
-					createConfirmationDialog(this.app, {
-						title:   'Overwrite All Workspaces?',
-						text:    `This will DELETE all ${existingCount} existing workspace(s) and replace them with workspaces from the core plugin. This cannot be undone.`,
-						cta:     'Delete & Import',
-						onAccept: async () => {
-							const result = await this.plugin.getWorkspaceManager().importFromCorePlugin(true);
-							await this.plugin.saveSettings();
+		const tokenCode = createEl('code', { cls: 'wn-set-token' });
+		const showToken = (): void => tokenCode.setText(s.apiToken || 'Generated when the API is first enabled.');
+		showToken();
 
-							if (result.imported.length > 0) {
-								notify(`Imported ${result.imported.length} workspace(s): ${result.imported.join(', ')}`, 'success');
-							}
-							if (result.imported.length === 0) {
-								notify('No workspaces to import');
-							}
-						}
-					});
-				}));
+		// A port the API cannot use is the one real fault on this page: the
+		// field turns red and says which port is still in use.
+		const portLive = stLive('');
+		const checkPort = (raw: string): number | null => {
+			const text = raw.trim();
+			const port = Number(text);
+			const ok = /^\d+$/.test(text) && port >= PORT_MIN && port <= PORT_MAX;
+			portInput.toggleClass('is-fault', !ok);
+			portLive.set(ok ? 'valid port' : `must be ${PORT_MIN} to ${PORT_MAX}; still using ${s.apiPort}`, !ok);
+			return ok ? port : null;
+		};
+		const portInput: HTMLInputElement = stText(String(s.apiPort), String(DEFAULT_SETTINGS.apiPort), async (v) => {
+			const port = checkPort(v);
+			if (port === null || port === s.apiPort) return;
+			s.apiPort = port;
+			await save();
+			plugin.apiServer?.restart();
+		}, { mono: true, onInput: (v) => { checkPort(v); } });
+		portInput.setAttribute('inputmode', 'numeric');
+		checkPort(portInput.value);
 
-		new Setting(importBackup)
-			.setName('Auto-backup on save')
-			.setDesc('Automatically write a backup of all settings and workspaces whenever configuration changes. (Desktop only.)')
-			.addToggle(toggle => toggle
-				.setValue(this.plugin.settings.autoBackupEnabled)
-				.onChange(async (value) => {
-					this.plugin.settings.autoBackupEnabled = value;
-					await this.plugin.saveSettings();
-					backupPathSetting.settingEl.style.display = value ? '' : 'none';
-					if (value && !this.plugin.settings.autoBackupPath) {
-						notify('Set a backup folder below to enable auto-backup.');
-					}
-				}));
+		const tokenRow = createDiv({ cls: 'wn-set-btnrow' });
+		tokenRow.appendChild(tokenCode);
+		tokenRow.createEl('button', { text: 'Regenerate', attr: { type: 'button' } }).addEventListener('click', async () => {
+			s.apiToken = generateToken();
+			await save();
+			plugin.apiServer?.restart();
+			showToken();
+			notify('API token regenerated; update any configured clients', 'warn');
+		});
 
-		const backupPathSetting = dependent(
-			new Setting(importBackup)
-				.setName('Backup folder')
-				.setDesc('Absolute path where the backup file is saved (e.g. /home/user/backups or C:\\backups). Leave empty to use the vault root.')
-				.addText(text => text
-					.setPlaceholder('Enter absolute path...')
-					.setValue(this.plugin.settings.autoBackupPath)
-					.onChange(async (value) => {
-						this.plugin.settings.autoBackupPath = value.trim();
-						await this.plugin.saveSettings();
-					})),
-			this.plugin.settings.autoBackupEnabled
-		);
+		stField(api, 'HTTP API',
+			stSwitchLabeled('Enable local HTTP API', s.apiEnabled, async (v) => {
+				s.apiEnabled = v;
+				if (v && !s.apiToken) s.apiToken = generateToken();
+				stDependents([portTile, tokenTile], v);
+				showToken();
+				await save();
+				plugin.apiServer?.restart();
+			}, 'Loopback-only, token-authed API so external tooling (the bundled MCP server, scripts) can list, switch, and reveal workspaces. Desktop only.'));
+		const portTile = stField(api, 'Port', [portInput, portLive.el], {
+			desc: 'Loopback port for this vault\'s API. Each vault instance needs its own port.',
+		});
+		const tokenTile = stField(api, 'Token', tokenRow, {
+			full: true,
+			desc: 'Bearer token for API calls. After regenerating, update any configured clients.',
+		});
+		stDependents([portTile, tokenTile], s.apiEnabled);
 
-		// ── Local API (advanced, collapsed) ──────────────────────────────
-		const api = section('Local API (automation)', true);
+		// ── Danger (always last, never folds) ────────────────────────────
+		// The two data actions are their own red-edged rows directly above the
+		// strip that debug logging and Reset to defaults share.
+		const danger = stSection(containerEl, 'Danger').body;
+		danger.addClass('wn-set-dangers');
 
-		const apiDependentRefs: Setting[] = [];
+		/** A danger row with a title in front of its description. */
+		const dangerRow = (title: string, text: string, action: string, onClick: () => void): void => {
+			const btn = stDanger(danger, text, action, onClick);
+			const desc = btn.parentElement?.querySelector('p');
+			if (desc) {
+				desc.empty();
+				desc.createEl('strong', { text: title });
+				desc.createSpan({ text: ` ${text}` });
+			}
+		};
 
-		new Setting(api)
-			.setName('Enable local HTTP API')
-			.setDesc('Loopback-only, token-authed API so external tooling (the bundled MCP server, Claude sessions, scripts) can list, switch, and reveal workspaces. Desktop only.')
-			.addToggle(toggle => toggle
-				.setValue(this.plugin.settings.apiEnabled)
-				.onChange(async (value) => {
-					this.plugin.settings.apiEnabled = value;
-					if (value && !this.plugin.settings.apiToken) {
-						this.plugin.settings.apiToken = generateToken();
-					}
-					await this.plugin.saveSettings();
-					this.plugin.apiServer?.restart();
-					for (const s of apiDependentRefs) s.settingEl.style.display = value ? '' : 'none';
-					this.display();  // token row needs the fresh value
-				}));
+		dangerRow('Reset all workspace styles.', 'Clear all icons, colors, and formatting from all workspaces.', 'Reset styles', () => {
+			const count = manager.getWorkspaceNames().length;
+			createConfirmationDialog(this.app, {
+				title: 'Reset all styles?',
+				text:  `Remove the icons, colors and formatting from all ${plural(count, 'workspace')}? This cannot be undone.`,
+				cta:   'Reset all',
+				onAccept: async () => {
+					manager.clearAllStyles();
+					plugin.updateStatusBar();
+					await save();
+					notify('All workspace styles have been reset', 'success');
+				},
+			});
+		});
 
-		apiDependentRefs.push(dependent(
-			new Setting(api)
-				.setName('Port')
-				.setDesc('Loopback port for this vault\'s API. Each vault instance needs its own port.')
-				.addText(text => text
-					.setValue(String(this.plugin.settings.apiPort))
-					.onChange(async (value) => {
-						const port = parseInt(value, 10);
-						if (!Number.isInteger(port) || port < 1024 || port > 65535) return;
-						this.plugin.settings.apiPort = port;
-						await this.plugin.saveSettings();
-						this.plugin.apiServer?.restart();
-					})),
-			this.plugin.settings.apiEnabled
-		));
+		dangerRow('Delete all workspaces.', 'Remove every workspace and group. The plugin returns to a fresh, empty state. Settings are kept.', 'Delete all', () => {
+			const count = manager.getWorkspaceNames().length;
+			const groupCount = manager.getGroups().length;
+			createTypedConfirmationDialog(this.app, {
+				title:        'Delete all workspaces?',
+				text:         `Delete all ${plural(count, 'workspace')} and ${plural(groupCount, 'group')}, with their styles? This cannot be undone.`,
+				requiredText: 'DELETE',
+				cta:          'Delete all',
+				onAccept: async () => {
+					manager.resetAllWorkspaces();
+					plugin.navigationLayouts.clear();
+					// The default group no longer exists; mirror the ghost-group guard above.
+					s.defaultGroup = '';
+					await plugin.saveSettings();
+					plugin.refreshWorkspaceCommands();
+					plugin.updateStatusBar();
+					plugin.refreshSidebarView();
+					this.display();
+					notify('All workspaces deleted', 'success');
+				},
+			});
+		});
 
-		apiDependentRefs.push(dependent(
-			new Setting(api)
-				.setName('Token')
-				.setDesc(this.plugin.settings.apiToken
-					? `Bearer token for API calls: ${this.plugin.settings.apiToken}`
-					: 'Generated when the API is first enabled.')
-				.addButton(button => button
-					.setButtonText('Regenerate')
-					.onClick(async () => {
-						this.plugin.settings.apiToken = generateToken();
-						await this.plugin.saveSettings();
-						this.plugin.apiServer?.restart();
-						this.display();
-						notify('API token regenerated; update any configured clients', 'warn');
-					})),
-			this.plugin.settings.apiEnabled
-		));
-
-		// ── Maintenance (advanced, collapsed) ────────────────────────────
-		const maintenance = section('Maintenance', true);
-
-		new Setting(maintenance)
-			.setName('Debug mode')
-			.setDesc('Log detailed information about folder expansion state and workspace operations to the console (open Developer Tools to view).')
-			.addToggle(toggle => toggle
-				.setValue(this.plugin.settings.debugMode)
-				.onChange(async (value) => {
-					this.plugin.settings.debugMode = value;
-					await this.plugin.saveSettings();
-					if (value) {
-						notify('Debug mode enabled. Open Developer Tools (Ctrl+Shift+I) to view logs.');
-					}
-				}));
-
-		// ── Danger zone (destructive actions, bordered, always last) ─────
-		const danger = maintenance.createDiv('wn-danger-zone');
-		danger.createEl('div', { cls: 'wn-danger-zone-heading', text: 'Danger zone' });
-
-		new Setting(danger)
-			.setName('Reset all workspace styles')
-			.setDesc('Clear all icons, colors, and formatting from all workspaces.')
-			.addButton(button => button
-				.setButtonText('Reset Styles')
-				.setWarning()
-				.onClick(async () => {
-					createConfirmationDialog(this.app, {
-						title:   'Reset All Styles?',
-						text:    'This will remove all icons, colors, and formatting from all workspaces. This cannot be undone.',
-						cta:     'Reset All',
-						onAccept: async () => {
-							this.plugin.getWorkspaceManager().clearAllStyles();
-							this.plugin.updateStatusBar();
-							await this.plugin.saveSettings();
-							notify('All workspace styles have been reset', 'success');
-						}
-					});
-				}));
-
-		new Setting(danger)
-			.setName('Reset settings to defaults')
-			.setDesc('Restore every plugin setting to its shipped default. Workspaces, groups, and styles are not touched.')
-			.addButton(button => button
-				.setButtonText('Reset Settings')
-				.setWarning()
-				.onClick(async () => {
-					createConfirmationDialog(this.app, {
-						title:   'Reset Settings?',
-						text:    'This will restore all plugin settings to their defaults. Your workspaces, groups, and styles are kept. This cannot be undone.',
-						cta:     'Reset',
-						onAccept: async () => {
-							// Deep-clone: a shallow assign would alias pinnedViews into
-							// DEFAULT_SETTINGS, and later edits would corrupt the defaults.
-							Object.assign(this.plugin.settings, structuredClone(DEFAULT_SETTINGS));
-							await this.plugin.saveSettings();
-							// apiEnabled and the token just changed; stop the server
-							this.plugin.apiServer?.restart();
-							this.plugin.updateStatusBar();
-							this.plugin.applyGlyphSetting();
-							this.display();  // re-render the tab with default values
-							notify('Settings reset to defaults', 'success');
-						}
-					});
-				}));
-
-		new Setting(danger)
-			.setName('Delete all workspaces')
-			.setDesc('Remove every workspace and group. The plugin returns to a fresh, empty state. Settings are kept.')
-			.addButton(button => button
-				.setButtonText('Delete All')
-				.setWarning()
-				.onClick(async () => {
-					createTypedConfirmationDialog(this.app, {
-						title:        'Delete All Workspaces?',
-						text:         'This permanently removes every workspace, group, and style. This cannot be undone.',
-						requiredText: 'DELETE',
-						cta:          'Delete All',
-						onAccept: async () => {
-							this.plugin.getWorkspaceManager().resetAllWorkspaces();
-							this.plugin.navigationLayouts.clear();
-							// The default group no longer exists; mirror the ghost-group guard above.
-							this.plugin.settings.defaultGroup = '';
-							await this.plugin.saveSettings();
-							this.plugin.refreshWorkspaceCommands();
-							this.plugin.updateStatusBar();
-							this.plugin.refreshSidebarView();
-							this.display();
-							notify('All workspaces deleted', 'success');
-						}
-					});
-				}));
+		// Debug logging and Reset share the slim strip at the very bottom.
+		const strip = danger.createDiv({ cls: 'wn-set-danger' });
+		strip.appendChild(stSwitchLabeled('Debug logging', s.debugMode, async (v) => {
+			s.debugMode = v;
+			await save();
+			if (v) notify('Debug logging enabled. Open Developer Tools (Ctrl+Shift+I) to view logs.');
+		}, 'Log folder expansion state and workspace operations to the console (open Developer Tools to view).'));
+		strip.createEl('button', { cls: 'wn-set-btn-warn', text: 'Reset to defaults', attr: { type: 'button' } }).addEventListener('click', () => {
+			const total = Object.keys(DEFAULT_SETTINGS).length;
+			const named: string[] = [];
+			if (s.pinnedViews.length > 0) named.push(`your ${plural(s.pinnedViews.length, 'pinned view')}`);
+			if (s.apiToken) named.push('the API token');
+			const including = named.length > 0 ? `, including ${named.join(' and ')}` : '';
+			const clients = s.apiToken ? ' Clients that use the token will need the new one.' : '';
+			createConfirmationDialog(this.app, {
+				title: 'Reset settings?',
+				text:  `Reset all ${plural(total, 'setting')}${including}?${clients} Workspaces, groups and styles are kept.`,
+				cta:   'Reset',
+				onAccept: async () => {
+					// Deep-clone: a shallow assign would alias pinnedViews into
+					// DEFAULT_SETTINGS, and later edits would corrupt the defaults.
+					Object.assign(plugin.settings, structuredClone(DEFAULT_SETTINGS));
+					await plugin.saveSettings();
+					// apiEnabled and the token just changed; stop the server
+					plugin.apiServer?.restart();
+					plugin.updateStatusBar();
+					plugin.applyGlyphSetting();
+					this.display();  // every control is rebuilt from the defaults
+					notify('Settings reset to defaults', 'success');
+				},
+			});
+		});
 	}
 }

@@ -27,19 +27,49 @@ __export(main_exports, {
   default: () => WorkspaceNavigator
 });
 module.exports = __toCommonJS(main_exports);
-var import_obsidian8 = require("obsidian");
+var import_obsidian9 = require("obsidian");
 
 // src/notify.ts
+var import_obsidian2 = require("obsidian");
+
+// src/icon.ts
 var import_obsidian = require("obsidian");
+var ICON_CLS = { glyph: "wn-nf", lucide: "wn-lc", text: "wn-nf-text" };
+function drawIcon(el, def, nerd) {
+  el.classList.remove(ICON_CLS.glyph, ICON_CLS.lucide, ICON_CLS.text);
+  el.textContent = "";
+  if (nerd) {
+    el.classList.add(ICON_CLS.glyph);
+    el.textContent = def.glyph;
+    return "glyph";
+  }
+  for (const name of def.lucide) {
+    (0, import_obsidian.setIcon)(el, name);
+    if (el.querySelector("svg")) {
+      el.classList.add(ICON_CLS.glyph, ICON_CLS.lucide);
+      return "lucide";
+    }
+    el.textContent = "";
+  }
+  el.classList.add(ICON_CLS.text);
+  el.textContent = def.text;
+  return "text";
+}
+function iconSpan(parent, def, nerd) {
+  const span = parent.ownerDocument.createElement("span");
+  span.setAttribute("aria-hidden", "true");
+  parent.appendChild(span);
+  drawIcon(span, def, nerd);
+  return span;
+}
+
+// src/notify.ts
+var icon = (glyph, lucide, text) => ({ glyph, lucide, text });
 var KINDS = {
-  success: { cls: "wn-notice-ok", glyph: "\uF058", fallback: "ok" },
-  // check-circle
-  warn: { cls: "wn-notice-warn", glyph: "\uF071", fallback: "!" },
-  // exclamation-triangle
-  error: { cls: "wn-notice-bad", glyph: "\uF057", fallback: "x" },
-  // times-circle
-  info: { cls: "wn-notice-info", glyph: "\uF05A", fallback: "i" }
-  // info-circle
+  success: { cls: "wn-notice-ok", icon: icon("\uF058", ["circle-check", "check-circle", "check"], "ok") },
+  warn: { cls: "wn-notice-warn", icon: icon("\uF071", ["triangle-alert", "alert-triangle"], "!") },
+  error: { cls: "wn-notice-bad", icon: icon("\uF057", ["circle-x", "x-circle"], "x") },
+  info: { cls: "wn-notice-info", icon: icon("\uF05A", ["info"], "i") }
 };
 var useGlyphs = true;
 function setNoticeGlyphs(on) {
@@ -52,11 +82,7 @@ function dress(notice, kind) {
   box.addClass("wn-root", "wn-notice", KINDS[kind].cls);
   message.addClass("wn-notice-body");
   message.empty();
-  const icon = message.createSpan({
-    cls: useGlyphs ? "wn-notice-icon wn-nf" : "wn-notice-icon is-fallback",
-    text: useGlyphs ? KINDS[kind].glyph : KINDS[kind].fallback
-  });
-  icon.setAttribute("aria-hidden", "true");
+  drawIcon(message.createSpan({ cls: "wn-notice-icon", attr: { "aria-hidden": "true" } }), KINDS[kind].icon, useGlyphs);
   return message.createSpan({ cls: "wn-notice-text" });
 }
 function boxOf(notice) {
@@ -64,12 +90,12 @@ function boxOf(notice) {
   return (_a = notice.noticeEl.closest(".notice")) != null ? _a : notice.noticeEl;
 }
 function notify(message, kind = "info") {
-  const notice = new import_obsidian.Notice("", kind === "error" ? 8e3 : kind === "warn" ? 6e3 : 4e3);
+  const notice = new import_obsidian2.Notice("", kind === "error" ? 8e3 : kind === "warn" ? 6e3 : 4e3);
   dress(notice, kind).setText(message);
 }
 function notifyProgress(label) {
   let current = label;
-  const notice = new import_obsidian.Notice("", 0);
+  const notice = new import_obsidian2.Notice("", 0);
   let text = dress(notice, "info");
   text.setText(`${label}\u2026`);
   boxOf(notice).addClass("wn-notice-busy");
@@ -113,11 +139,11 @@ function notifyProgress(label) {
 }
 
 // src/settings.ts
-var import_obsidian3 = require("obsidian");
+var import_obsidian4 = require("obsidian");
 
 // src/confirm-modal.ts
-var import_obsidian2 = require("obsidian");
-var ConfirmationModal = class extends import_obsidian2.Modal {
+var import_obsidian3 = require("obsidian");
+var ConfirmationModal = class extends import_obsidian3.Modal {
   constructor(app, config) {
     super(app);
     this.modalEl.addClass("wn-delete-confirm-modal", "wn-root");
@@ -131,7 +157,8 @@ var ConfirmationModal = class extends import_obsidian2.Modal {
       buttonsEl.createEl("button", { text: "Cancel" }).addEventListener("click", () => this.close());
       const btnSubmit = buttonsEl.createEl("button", {
         text: cta,
-        cls: "mod-warning",
+        cls: "mod-warning mod-destructive",
+        // Obsidian 1.15 marks a danger button mod-destructive; older builds, mod-warning
         attr: { type: "submit" }
       });
       let accepting = false;
@@ -152,7 +179,7 @@ var ConfirmationModal = class extends import_obsidian2.Modal {
     });
   }
 };
-var TypedConfirmationModal = class extends import_obsidian2.Modal {
+var TypedConfirmationModal = class extends import_obsidian3.Modal {
   constructor(app, config) {
     super(app);
     this.modalEl.addClass("wn-delete-confirm-modal", "wn-root");
@@ -171,7 +198,8 @@ var TypedConfirmationModal = class extends import_obsidian2.Modal {
       buttonsEl.createEl("button", { text: "Cancel" }).addEventListener("click", () => this.close());
       const btnSubmit = buttonsEl.createEl("button", {
         text: cta,
-        cls: "mod-warning",
+        cls: "mod-warning mod-destructive",
+        // Obsidian 1.15 marks a danger button mod-destructive; older builds, mod-warning
         attr: { type: "submit" }
       });
       btnSubmit.disabled = true;
@@ -205,6 +233,180 @@ function createTypedConfirmationDialog(app, config) {
   new TypedConfirmationModal(app, config).open();
 }
 
+// src/settingsControls.ts
+var uid = 0;
+var nextId = (stem) => `wn-set-${stem}-${++uid}`;
+function stSection(root, title, fold) {
+  const el = root.createDiv({ cls: "wn-set-sec" });
+  const body = createDiv({ cls: "wn-set-body" });
+  if (!fold) {
+    const head2 = el.createDiv({ cls: "wn-set-head" });
+    head2.createSpan({ text: title });
+    head2.createDiv({ cls: "wn-set-rule" });
+    el.appendChild(body);
+    return { el, body, refresh: () => void 0, setOpen: () => void 0, isOpen: () => true };
+  }
+  body.id = nextId("body");
+  const h = el.createEl("h3", { cls: "wn-set-h" });
+  const head = h.createEl("button", { cls: "wn-set-head is-fold", attr: { type: "button", "aria-controls": body.id } });
+  const chev = head.createSpan({ cls: "wn-set-chev", attr: { "aria-hidden": "true" } });
+  if (fold.chevron)
+    fold.chevron(chev);
+  else
+    chev.setText("\u203A");
+  head.createSpan({ cls: "wn-set-title", text: title });
+  const sum = head.createSpan({ cls: "wn-set-sum" });
+  head.createSpan({ cls: "wn-set-rule" });
+  el.appendChild(body);
+  let open = fold.open;
+  const apply = () => {
+    head.setAttribute("aria-expanded", String(open));
+    el.toggleClass("is-closed", !open);
+    body.hidden = !open;
+  };
+  const refresh = () => sum.setText(fold.summary());
+  head.addEventListener("click", () => {
+    open = !open;
+    apply();
+    fold.onToggle(open);
+  });
+  apply();
+  refresh();
+  return {
+    el,
+    body,
+    refresh,
+    setOpen(v) {
+      open = v;
+      apply();
+    },
+    isOpen: () => open
+  };
+}
+function stGrid(parent) {
+  return parent.createDiv({ cls: "wn-set-grid" });
+}
+function stField(grid, label, controls, opts = {}) {
+  const tile = grid.createDiv({ cls: "wn-set-field" + (opts.full ? " is-full" : "") });
+  const lab = tile.createSpan({ cls: "wn-set-label", text: label });
+  lab.id = nextId("label");
+  for (const c of Array.isArray(controls) ? controls : [controls]) {
+    tile.appendChild(c);
+    const named = c.matches('input, [role="radiogroup"]') ? c : c.querySelector('input[type="range"]');
+    if (named && !named.hasAttribute("aria-labelledby"))
+      named.setAttribute("aria-labelledby", lab.id);
+  }
+  if (opts.desc)
+    tile.createEl("p", { cls: "wn-set-desc", text: opts.desc });
+  return tile;
+}
+function stSegmented(options, value, onChange) {
+  const seg = createDiv({ cls: "wn-set-seg", attr: { role: "radiogroup" } });
+  const btns = [];
+  const choose = (i, focus, fire) => {
+    btns.forEach((b, j) => {
+      b.setAttribute("aria-checked", String(i === j));
+      b.toggleClass("is-active", i === j);
+      b.tabIndex = i === j ? 0 : -1;
+    });
+    if (focus)
+      btns[i].focus();
+    if (fire)
+      onChange(options[i][0]);
+  };
+  options.forEach(([, label], i) => {
+    const btn = seg.createEl("button", { text: label, attr: { type: "button", role: "radio" } });
+    btns.push(btn);
+    btn.addEventListener("click", () => choose(i, false, btn.getAttribute("aria-checked") !== "true"));
+    btn.addEventListener("keydown", (e) => {
+      const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+      if (step === 0)
+        return;
+      e.preventDefault();
+      choose((i + step + btns.length) % btns.length, true, true);
+    });
+  });
+  choose(Math.max(0, options.findIndex(([v]) => v === value)), false, false);
+  return seg;
+}
+function stSwitchLabeled(label, value, onChange, desc) {
+  const item = createDiv({ cls: "wn-set-item" });
+  const sw = item.createEl("button", { cls: "wn-set-sw", attr: { type: "button", role: "switch", "aria-checked": String(value) } });
+  sw.createSpan({ cls: "wn-set-sw-track", attr: { "aria-hidden": "true" } });
+  sw.createSpan({ cls: "wn-set-sw-text", text: label });
+  let on = value;
+  sw.addEventListener("click", () => {
+    on = !on;
+    sw.setAttribute("aria-checked", String(on));
+    onChange(on);
+  });
+  if (desc) {
+    const d = item.createEl("p", { cls: "wn-set-desc", text: desc });
+    d.id = nextId("desc");
+    sw.setAttribute("aria-describedby", d.id);
+  }
+  return item;
+}
+function stText(value, placeholder, onCommit, opts = {}) {
+  const input = createEl("input", { cls: "wn-set-text" + (opts.mono ? " is-mono" : ""), attr: { type: "text", placeholder, spellcheck: "false" } });
+  input.value = value;
+  input.addEventListener("change", () => onCommit(input.value.trim()));
+  if (opts.onInput)
+    input.addEventListener("input", () => {
+      var _a;
+      return (_a = opts.onInput) == null ? void 0 : _a.call(opts, input.value);
+    });
+  return input;
+}
+function stLive(text = "\u2026") {
+  const el = createSpan({ cls: "wn-set-live", text, attr: { "aria-live": "polite" } });
+  return {
+    el,
+    set(t, fault = false) {
+      el.setText(t);
+      el.toggleClass("is-fault", fault);
+    }
+  };
+}
+function stDependents(els, enabled) {
+  for (const el of els) {
+    el.toggleClass("is-dim", !enabled);
+    el.toggleAttribute("inert", !enabled);
+    if (enabled)
+      el.removeAttribute("aria-disabled");
+    else
+      el.setAttribute("aria-disabled", "true");
+  }
+}
+function stGhost(parent, label, onClick, opts = {}) {
+  const btn = parent.createEl("button", { cls: "wn-set-ghost" + (opts.big ? " is-big" : ""), attr: { type: "button" } });
+  const mark = btn.createSpan({ cls: "wn-set-row-icon", attr: { "aria-hidden": "true" } });
+  if (opts.icon)
+    opts.icon(mark);
+  else
+    mark.setText("+");
+  btn.createSpan({ text: label });
+  btn.addEventListener("click", onClick);
+  return btn;
+}
+function stIconButton(parent, label, onClick, icon2) {
+  const btn = parent.createEl("button", { cls: "wn-set-iconbtn", attr: { type: "button", "aria-label": label } });
+  const mark = btn.createSpan({ attr: { "aria-hidden": "true" } });
+  if (icon2)
+    icon2(mark);
+  else
+    mark.setText("\xD7");
+  btn.addEventListener("click", onClick);
+  return btn;
+}
+function stDanger(parent, text, action, onClick) {
+  const strip = parent.createDiv({ cls: "wn-set-danger" });
+  strip.createEl("p", { cls: "wn-set-desc", text });
+  const btn = strip.createEl("button", { cls: "wn-set-btn-warn", text: action, attr: { type: "button" } });
+  btn.addEventListener("click", onClick);
+  return btn;
+}
+
 // src/settings.ts
 var DEFAULT_SETTINGS = {
   rememberNavigationLayout: true,
@@ -235,315 +437,433 @@ function generateToken() {
   crypto.getRandomValues(bytes);
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
-var WorkspaceNavigatorSettingTab = class extends import_obsidian3.PluginSettingTab {
+var SET_ICONS = {
+  chevron: { glyph: "\uF054", lucide: ["chevron-right"], text: "\u203A" },
+  add: { glyph: "\uF067", lucide: ["plus"], text: "+" },
+  remove: { glyph: "\uF00D", lucide: ["x"], text: "\xD7" }
+};
+var FOLD_KEY = "workspace-navigator-settings-folds";
+var PORT_MIN = 1024;
+var PORT_MAX = 65535;
+var plural = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
+function stSelect(options, value, label, onChange) {
+  const sel = createEl("select", { cls: "dropdown wn-set-select", attr: { "aria-label": label } });
+  for (const [v, text] of options)
+    sel.createEl("option", { text, attr: { value: v } });
+  sel.value = value;
+  sel.addEventListener("change", () => onChange(sel.value));
+  return sel;
+}
+var WorkspaceNavigatorSettingTab = class extends import_obsidian4.PluginSettingTab {
   constructor(app, plugin) {
     super(app, plugin);
-    // Which sections the user has open, by title. display() rebuilds the whole
-    // tab, and without this every rebuild snapped the sections back to their
-    // defaults (rulebook section 4).
-    this.sectionOpen = /* @__PURE__ */ new Map();
+    /** Open or folded, by section key. Absent means the section's default. */
+    this.folds = {};
     this.plugin = plugin;
+    const saved = this.app.loadLocalStorage(FOLD_KEY);
+    if (saved && typeof saved === "object")
+      this.folds = saved;
   }
   display() {
     var _a, _b, _c, _d;
     const { containerEl } = this;
+    const plugin = this.plugin;
+    const s = plugin.settings;
+    const manager = plugin.getWorkspaceManager();
     containerEl.empty();
-    containerEl.addClass("wn-root");
-    const section = (title, collapsed = false) => {
+    containerEl.removeClass("wn-root");
+    containerEl.addClass("wn-set");
+    const redraws = [];
+    const draw = (def) => (el) => {
+      const once = () => {
+        if (el.isConnected)
+          drawIcon(el, def, plugin.settings.nerdFontIcons);
+      };
+      redraws.push(once);
+      drawIcon(el, def, plugin.settings.nerdFontIcons);
+    };
+    const sections = [];
+    const save = async () => {
+      await plugin.saveSettings();
+      for (const sec of sections)
+        sec.refresh();
+    };
+    const section = (key, title, openByDefault, summary) => {
       var _a2;
-      const details = containerEl.createEl("details", { cls: "wn-settings-section" });
-      if ((_a2 = this.sectionOpen.get(title)) != null ? _a2 : !collapsed)
-        details.setAttribute("open", "");
-      details.addEventListener("toggle", () => this.sectionOpen.set(title, details.open));
-      details.createEl("summary", { cls: "wn-settings-summary", text: title });
-      return details.createDiv("wn-settings-body");
-    };
-    const dependent = (setting, visible) => {
-      setting.settingEl.addClass("wn-setting-indent");
-      setting.settingEl.style.display = visible ? "" : "none";
-      return setting;
-    };
-    const saving = section("Saving & layout");
-    new import_obsidian3.Setting(saving).setName("Remember navigation layout per workspace").setDesc("Each workspace remembers its own navigation panel state (sidebar, active tab, folder expansion). When off, navigation state carries over from the previous workspace.").addToggle((toggle) => toggle.setValue(this.plugin.settings.rememberNavigationLayout).onChange(async (value) => {
-      this.plugin.settings.rememberNavigationLayout = value;
-      await this.plugin.saveSettings();
-      maintainSetting.settingEl.style.display = value ? "" : "none";
-    }));
-    const maintainSetting = dependent(
-      new import_obsidian3.Setting(saving).setName("Maintain layout across workspaces").setDesc("Keep the current navigation layout when switching, instead of loading each workspace's saved layout.").addToggle((toggle) => toggle.setValue(this.plugin.settings.maintainLayoutAcrossWorkspaces).onChange(async (value) => {
-        this.plugin.settings.maintainLayoutAcrossWorkspaces = value;
-        await this.plugin.saveSettings();
-      })),
-      this.plugin.settings.rememberNavigationLayout
-    );
-    new import_obsidian3.Setting(saving).setName("Auto-save on workspace switch").setDesc("Automatically save the current workspace layout before switching to another.").addToggle((toggle) => toggle.setValue(this.plugin.settings.autoSaveOnSwitch).onChange(async (value) => {
-      this.plugin.settings.autoSaveOnSwitch = value;
-      await this.plugin.saveSettings();
-    }));
-    new import_obsidian3.Setting(saving).setName("Auto-save on layout change").setDesc("Automatically save whenever the layout changes (panels, panes, folders). Can result in frequent saves.").addToggle((toggle) => toggle.setValue(this.plugin.settings.autoSaveOnLayoutChange).onChange(async (value) => {
-      this.plugin.settings.autoSaveOnLayoutChange = value;
-      await this.plugin.saveSettings();
-    }));
-    const workspaces = section("Workspaces");
-    const getSortDescription = (isManual) => isManual ? "Currently: Manual order \u2014 drag workspaces to reorder within groups." : "Currently: Alphabetical order (A-Z, 0-9).";
-    const sortSetting = new import_obsidian3.Setting(workspaces).setName("Manual sort order").setDesc(getSortDescription(this.plugin.settings.manualSortOrder)).addToggle((toggle) => toggle.setValue(this.plugin.settings.manualSortOrder).onChange(async (value) => {
-      this.plugin.settings.manualSortOrder = value;
-      await this.plugin.saveSettings();
-      sortSetting.setDesc(getSortDescription(value));
-    }));
-    new import_obsidian3.Setting(workspaces).setName("Default group for new workspaces").setDesc("Automatically assign new workspaces to this group.").addDropdown((dropdown) => {
-      const groups = this.plugin.getWorkspaceManager().getGroups();
-      dropdown.addOption("", "(None)");
-      for (const group of groups) {
-        dropdown.addOption(group, group);
-      }
-      if (this.plugin.settings.defaultGroup && !groups.includes(this.plugin.settings.defaultGroup)) {
-        this.plugin.settings.defaultGroup = "";
-        this.plugin.saveSettings();
-      }
-      dropdown.setValue(this.plugin.settings.defaultGroup);
-      dropdown.onChange(async (value) => {
-        this.plugin.settings.defaultGroup = value;
-        await this.plugin.saveSettings();
+      const sec = stSection(containerEl, title, {
+        open: (_a2 = this.folds[key]) != null ? _a2 : openByDefault,
+        summary,
+        chevron: draw(SET_ICONS.chevron),
+        onToggle: (open) => {
+          this.folds[key] = open;
+          this.app.saveLocalStorage(FOLD_KEY, this.folds);
+        }
       });
-    });
-    new import_obsidian3.Setting(workspaces).setName("Pinned sidebar views").setDesc('Views added to any workspace that loads without them, as a background tab. Existing workspaces pick a pin up when next visited, or all at once via the "Add pinned views to every workspace" command.').addButton((button) => button.setButtonText("Add pinned view").onClick(async () => {
-      this.plugin.settings.pinnedViews.push({ viewType: "", side: "right" });
-      await this.plugin.saveSettings();
-      this.display();
+      sections.push(sec);
+      return sec.body;
+    };
+    const onOff = (v) => v ? "on" : "off";
+    const saving = stGrid(section("saving", "Saving and layout", true, () => {
+      const layout = s.rememberNavigationLayout ? "layout per workspace" : "layout carries over";
+      const auto2 = s.autoSaveOnSwitch && s.autoSaveOnLayoutChange ? "on" : s.autoSaveOnSwitch ? "on switch" : s.autoSaveOnLayoutChange ? "on layout change" : "off";
+      return `${layout}, auto-save ${auto2}`;
     }));
+    const maintain = stSwitchLabeled("Maintain layout across workspaces", s.maintainLayoutAcrossWorkspaces, async (v) => {
+      s.maintainLayoutAcrossWorkspaces = v;
+      await save();
+    }, "Keep the current navigation layout when switching, instead of loading each workspace's saved layout.");
+    const remember = stSwitchLabeled("Remember navigation layout per workspace", s.rememberNavigationLayout, async (v) => {
+      s.rememberNavigationLayout = v;
+      stDependents([maintain], v);
+      await save();
+    }, "Each workspace remembers its own navigation panel state (sidebar, active tab, folder expansion). When off, navigation state carries over from the previous workspace.");
+    stDependents([maintain], s.rememberNavigationLayout);
+    stField(saving, "Navigation layout", [remember, maintain]);
+    stField(saving, "Auto-save", [
+      stSwitchLabeled("Auto-save on workspace switch", s.autoSaveOnSwitch, async (v) => {
+        s.autoSaveOnSwitch = v;
+        await save();
+      }, "Automatically save the current workspace layout before switching to another."),
+      stSwitchLabeled("Auto-save on layout change", s.autoSaveOnLayoutChange, async (v) => {
+        s.autoSaveOnLayoutChange = v;
+        await save();
+      }, "Automatically save when the layout changes (panels, panes, folders). Can result in frequent saves.")
+    ]);
+    const workspaces = stGrid(section("workspaces", "Workspaces", true, () => `${s.manualSortOrder ? "manual" : "alphabetical"} order` + (s.defaultGroup ? `, new ones go to ${s.defaultGroup}` : "")));
+    stField(
+      workspaces,
+      "Sort order",
+      stSegmented([["manual", "Manual"], ["alpha", "Alphabetical"]], s.manualSortOrder ? "manual" : "alpha", async (v) => {
+        s.manualSortOrder = v === "manual";
+        await save();
+      }),
+      { desc: "Manual: drag workspaces to reorder within groups. Alphabetical: A-Z, 0-9." }
+    );
+    const groups = manager.getGroups();
+    if (s.defaultGroup && !groups.includes(s.defaultGroup)) {
+      s.defaultGroup = "";
+      void plugin.saveSettings();
+    }
+    stField(
+      workspaces,
+      "Default group for new workspaces",
+      stSelect([["", "(None)"], ...groups.map((g) => [g, g])], s.defaultGroup, "Default group for new workspaces", async (v) => {
+        s.defaultGroup = v;
+        await save();
+      }),
+      { desc: "Automatically assign new workspaces to this group." }
+    );
+    const pinsBody = section("pins", "Pinned sidebar views", true, () => s.pinnedViews.length === 0 ? "none pinned" : `${s.pinnedViews.length} pinned`);
     const fileViewTypes = new Set(
       Object.values((_b = (_a = this.app.viewRegistry) == null ? void 0 : _a.typeByExtension) != null ? _b : {})
     );
     fileViewTypes.add("release-notes");
     const pinnableTypes = Object.keys((_d = (_c = this.app.viewRegistry) == null ? void 0 : _c.viewByType) != null ? _d : {}).filter((t) => !fileViewTypes.has(t)).sort();
-    this.plugin.settings.pinnedViews.forEach((pin, index) => {
-      const row = new import_obsidian3.Setting(workspaces).addDropdown((dropdown) => {
-        dropdown.addOption("", "(choose a view)");
-        for (const t of pinnableTypes) {
-          dropdown.addOption(t, t);
-        }
-        if (pin.viewType && !pinnableTypes.includes(pin.viewType)) {
-          dropdown.addOption(pin.viewType, `${pin.viewType} (not loaded)`);
-        }
-        dropdown.setValue(pin.viewType);
-        dropdown.onChange(async (value) => {
-          pin.viewType = value;
-          await this.plugin.saveSettings();
-        });
-      }).addDropdown((dropdown) => dropdown.addOption("right", "Right sidebar").addOption("left", "Left sidebar").setValue(pin.side).onChange(async (value) => {
-        pin.side = value;
-        await this.plugin.saveSettings();
-      })).addExtraButton((button) => button.setIcon("trash-2").setTooltip("Remove this pinned view").onClick(async () => {
-        this.plugin.settings.pinnedViews.splice(index, 1);
-        await this.plugin.saveSettings();
-        this.display();
-      }));
-      row.settingEl.addClass("wn-pinned-view-row");
+    const pinCard = pinsBody.createDiv({ cls: "wn-set-card" });
+    pinCard.createEl("p", {
+      cls: "wn-set-desc",
+      text: 'Views added to any workspace that loads without them, as a background tab. Existing workspaces pick a pin up when next visited, or all at once via the "Add pinned views to every workspace" command.'
     });
-    const appearance = section("Appearance");
-    new import_obsidian3.Setting(appearance).setName("Highlight active workspace").setDesc("Emphasize the current workspace in the sidebar and switcher with an accent bar and tinted background. Leaves your custom name colors untouched; the checkmark shows regardless.").addToggle((toggle) => toggle.setValue(this.plugin.settings.highlightActiveWorkspace).onChange(async (value) => {
-      this.plugin.settings.highlightActiveWorkspace = value;
-      await this.plugin.saveSettings();
-      this.plugin.refreshSidebarView();
-    }));
-    new import_obsidian3.Setting(appearance).setName("Transparent switcher modal").setDesc("Make the switcher modal transparent and borderless, showing workspace cards floating over the editor.").addToggle((toggle) => toggle.setValue(this.plugin.settings.transparentModal).onChange(async (value) => {
-      this.plugin.settings.transparentModal = value;
-      await this.plugin.saveSettings();
-    }));
-    new import_obsidian3.Setting(appearance).setName("Keyboard-shortcut hints in switcher").setDesc("Display keyboard shortcut hints at the bottom of the switcher modal.").addToggle((toggle) => toggle.setValue(this.plugin.settings.showInstructions).onChange(async (value) => {
-      this.plugin.settings.showInstructions = value;
-      await this.plugin.saveSettings();
-    }));
-    new import_obsidian3.Setting(appearance).setName("Nerd Font glyphs").setDesc("Draw the notice icons and the sidebar's settings gear as Nerd Font glyphs. Turn off to show short text markers instead (i, ok, !, x, cfg) if no Nerd Font is installed. Other icons are not affected.").addToggle((toggle) => toggle.setValue(this.plugin.settings.nerdFontIcons).onChange(async (value) => {
-      this.plugin.settings.nerdFontIcons = value;
-      await this.plugin.saveSettings();
-      this.plugin.applyGlyphSetting();
-    }));
-    new import_obsidian3.Setting(appearance).setName("Show status-bar indicator").setDesc("Display the current workspace name in the status bar.").addToggle((toggle) => toggle.setValue(this.plugin.settings.showStatusBar).onChange(async (value) => {
-      this.plugin.settings.showStatusBar = value;
-      await this.plugin.saveSettings();
-      this.plugin.updateStatusBar();
-      statusGroupSetting.settingEl.style.display = value ? "" : "none";
-    }));
-    const statusGroupSetting = dependent(
-      new import_obsidian3.Setting(appearance).setName("Show group in status bar").setDesc(`Also show the active workspace's group (e.g. "Group \u203A Workspace").`).addToggle((toggle) => toggle.setValue(this.plugin.settings.showGroupInStatusBar).onChange(async (value) => {
-        this.plugin.settings.showGroupInStatusBar = value;
-        await this.plugin.saveSettings();
-        this.plugin.updateStatusBar();
-      })),
-      this.plugin.settings.showStatusBar
+    const pinRows = pinCard.createDiv({ cls: "wn-set-rows wn-set-pins" });
+    const renderPins = (focus) => {
+      pinRows.empty();
+      s.pinnedViews.forEach((pin, index) => {
+        const row = pinRows.createDiv({ cls: "wn-set-pin" });
+        const state = stLive("");
+        const say = () => {
+          state.set(pin.viewType === "" ? "not set" : pinnableTypes.includes(pin.viewType) ? "" : "not loaded");
+        };
+        const options = [["", "(choose a view)"], ...pinnableTypes.map((t) => [t, t])];
+        if (pin.viewType && !pinnableTypes.includes(pin.viewType))
+          options.push([pin.viewType, pin.viewType]);
+        const view = stSelect(options, pin.viewType, "View", async (v) => {
+          pin.viewType = v;
+          say();
+          await save();
+        });
+        view.addClass("is-mono");
+        row.appendChild(view);
+        row.appendChild(state.el);
+        say();
+        const side = stSegmented([["left", "Left"], ["right", "Right"]], pin.side, async (v) => {
+          pin.side = v;
+          await save();
+        });
+        side.setAttribute("aria-label", "Sidebar");
+        row.appendChild(side);
+        stIconButton(row, "Remove this pinned view", async () => {
+          s.pinnedViews.splice(index, 1);
+          await save();
+          renderPins(Math.min(index, s.pinnedViews.length - 1));
+        }, draw(SET_ICONS.remove));
+        if (focus === index)
+          view.focus();
+      });
+      if (focus === -1)
+        addPin.focus();
+    };
+    const addPin = stGhost(pinCard, "add a pinned view", async () => {
+      s.pinnedViews.push({ viewType: "", side: "right" });
+      await save();
+      renderPins(s.pinnedViews.length - 1);
+    }, { icon: draw(SET_ICONS.add) });
+    renderPins();
+    const appearance = stGrid(section("appearance", "Appearance", true, () => `status bar ${onOff(s.showStatusBar)}, Nerd Font ${onOff(s.nerdFontIcons)}`));
+    stField(appearance, "Switcher and sidebar", [
+      stSwitchLabeled("Highlight active workspace", s.highlightActiveWorkspace, async (v) => {
+        s.highlightActiveWorkspace = v;
+        await save();
+        plugin.refreshSidebarView();
+      }, "Emphasize the current workspace in the sidebar and switcher with an accent bar and tinted background. Leaves your custom name colors untouched; the checkmark shows regardless."),
+      stSwitchLabeled("Keyboard-shortcut hints in switcher", s.showInstructions, async (v) => {
+        s.showInstructions = v;
+        await save();
+      }, "Display keyboard shortcut hints at the bottom of the switcher modal."),
+      stSwitchLabeled("Show search box in switcher", s.showSearchBox, async (v) => {
+        s.showSearchBox = v;
+        await save();
+      }, "Show the search box at the top of the switcher.")
+    ]);
+    const statusGroup = stSwitchLabeled("Show group in status bar", s.showGroupInStatusBar, async (v) => {
+      s.showGroupInStatusBar = v;
+      await save();
+      plugin.updateStatusBar();
+    }, `Also show the active workspace's group (e.g. "Group \u203A Workspace").`);
+    stDependents([statusGroup], s.showStatusBar);
+    stField(appearance, "Status bar", [
+      stSwitchLabeled("Show status-bar indicator", s.showStatusBar, async (v) => {
+        s.showStatusBar = v;
+        stDependents([statusGroup], v);
+        await save();
+        plugin.updateStatusBar();
+      }, "Display the current workspace name in the status bar."),
+      statusGroup
+    ]);
+    stField(
+      appearance,
+      "Icons",
+      stSwitchLabeled("Nerd Font glyphs", s.nerdFontIcons, async (v) => {
+        s.nerdFontIcons = v;
+        await save();
+        plugin.applyGlyphSetting();
+        for (const redraw of redraws)
+          redraw();
+      }, "Draw this plugin's notice icons, the sidebar's settings gear and the icons on this page as Nerd Font glyphs. Turn off to use Obsidian's built-in icons instead, if no Nerd Font is installed. Other icons are not affected.")
     );
-    const theming = section("Theming (Style Settings)");
-    const ssRow = new import_obsidian3.Setting(theming).setName("Style Settings");
-    if (this.plugin.isStyleSettingsEnabled()) {
-      ssRow.setDesc("Theme the active highlight, guide lines, density, and sizing.").addButton((button) => button.setButtonText("Open Style Settings").setCta().onClick(() => this.plugin.openStyleSettings()));
-      dependent(
-        new import_obsidian3.Setting(theming).setName("Show shortcut button in sidebar").setDesc("Add a button to the sidebar header that opens Style Settings.").addToggle((toggle) => toggle.setValue(this.plugin.settings.showStyleSettingsInSidebar).onChange(async (value) => {
-          this.plugin.settings.showStyleSettingsInSidebar = value;
-          await this.plugin.saveSettings();
-          this.plugin.refreshSidebarView();
-        })),
-        true
-      );
-      dependent(
-        new import_obsidian3.Setting(theming).setName("Show shortcut button in switcher").setDesc("Add a button to the switcher modal that opens Style Settings.").addToggle((toggle) => toggle.setValue(this.plugin.settings.showStyleSettingsInModal).onChange(async (value) => {
-          this.plugin.settings.showStyleSettingsInModal = value;
-          await this.plugin.saveSettings();
-        })),
-        true
-      );
-    } else {
-      ssRow.setDesc('Install the community plugin "Style Settings" to theme Workspace Navigator (active highlight, guide lines, density, sizing).');
+    const hasStyleSettings = plugin.isStyleSettingsEnabled();
+    const styleRow = createDiv({ cls: "wn-set-btnrow" });
+    const styleBtn = styleRow.createEl("button", { cls: "mod-cta", text: "Open Style Settings", attr: { type: "button" } });
+    styleBtn.addEventListener("click", () => plugin.openStyleSettings());
+    styleRow.createEl("p", {
+      cls: "wn-set-desc",
+      text: hasStyleSettings ? "Theme the active highlight, guide lines, density, and sizing." : 'Install the community plugin "Style Settings" to theme Workspace Navigator (active highlight, guide lines, density, sizing).'
+    });
+    const styleShortcut = stSwitchLabeled("Show shortcut button in sidebar", s.showStyleSettingsInSidebar, async (v) => {
+      s.showStyleSettingsInSidebar = v;
+      await save();
+      plugin.refreshSidebarView();
+    }, "Add a button to the sidebar header that opens Style Settings.");
+    stField(appearance, "Style Settings", [styleRow, styleShortcut], { full: true });
+    if (!hasStyleSettings) {
+      styleBtn.disabled = true;
+      stDependents([styleShortcut], false);
     }
-    const importBackup = section("Import & backup", true);
-    new import_obsidian3.Setting(importBackup).setName("Import from Obsidian core Workspaces plugin").setDesc("Import all workspaces from the built-in Workspaces plugin (.obsidian/workspaces.json). Existing workspaces with the same name are skipped.").addButton((button) => button.setButtonText("Import").onClick(async () => {
-      const result = await this.plugin.getWorkspaceManager().importFromCorePlugin(false);
-      await this.plugin.saveSettings();
+    const importBackup = stGrid(section("import", "Import and backup", false, () => `import, backup ${onOff(s.autoBackupEnabled)}`));
+    const reportImport = (result) => {
       if (result.imported.length > 0) {
-        notify(`Imported ${result.imported.length} workspace(s): ${result.imported.join(", ")}`, "success");
+        notify(`Imported ${plural(result.imported.length, "workspace")}: ${result.imported.join(", ")}`, "success");
       }
       if (result.skipped.length > 0) {
-        notify(`Skipped ${result.skipped.length} existing workspace(s)`);
+        notify(`Skipped ${plural(result.skipped.length, "existing workspace")}`);
       }
       if (result.imported.length === 0 && result.skipped.length === 0) {
         notify("No workspaces to import");
       }
-    }));
-    new import_obsidian3.Setting(importBackup).setName("Import and overwrite").setDesc("Import all workspaces from the core plugin. WARNING: deletes all existing workspaces first.").addButton((button) => button.setButtonText("Import (Overwrite)").setWarning().onClick(async () => {
-      const existingCount = this.plugin.getWorkspaceManager().getWorkspaceNames().length;
+    };
+    const importRow = createDiv({ cls: "wn-set-btnrow" });
+    importRow.createEl("button", { text: "Import", attr: { type: "button" } }).addEventListener("click", async () => {
+      const result = await manager.importFromCorePlugin(false);
+      await save();
+      reportImport(result);
+    });
+    importRow.createEl("button", { cls: "wn-set-btn-warn", text: "Import and overwrite", attr: { type: "button" } }).addEventListener("click", () => {
+      const count = manager.getWorkspaceNames().length;
       createConfirmationDialog(this.app, {
-        title: "Overwrite All Workspaces?",
-        text: `This will DELETE all ${existingCount} existing workspace(s) and replace them with workspaces from the core plugin. This cannot be undone.`,
-        cta: "Delete & Import",
+        title: "Overwrite all workspaces?",
+        text: `Delete all ${plural(count, "existing workspace")} and replace them with the ones from the core plugin? This cannot be undone.`,
+        cta: "Delete and import",
         onAccept: async () => {
-          const result = await this.plugin.getWorkspaceManager().importFromCorePlugin(true);
-          await this.plugin.saveSettings();
-          if (result.imported.length > 0) {
-            notify(`Imported ${result.imported.length} workspace(s): ${result.imported.join(", ")}`, "success");
-          }
-          if (result.imported.length === 0) {
-            notify("No workspaces to import");
-          }
+          const result = await manager.importFromCorePlugin(true);
+          await save();
+          reportImport({ imported: result.imported, skipped: [] });
         }
       });
-    }));
-    new import_obsidian3.Setting(importBackup).setName("Auto-backup on save").setDesc("Automatically write a backup of all settings and workspaces whenever configuration changes. (Desktop only.)").addToggle((toggle) => toggle.setValue(this.plugin.settings.autoBackupEnabled).onChange(async (value) => {
-      this.plugin.settings.autoBackupEnabled = value;
-      await this.plugin.saveSettings();
-      backupPathSetting.settingEl.style.display = value ? "" : "none";
-      if (value && !this.plugin.settings.autoBackupPath) {
-        notify("Set a backup folder below to enable auto-backup.");
-      }
-    }));
-    const backupPathSetting = dependent(
-      new import_obsidian3.Setting(importBackup).setName("Backup folder").setDesc("Absolute path where the backup file is saved (e.g. /home/user/backups or C:\\backups). Leave empty to use the vault root.").addText((text) => text.setPlaceholder("Enter absolute path...").setValue(this.plugin.settings.autoBackupPath).onChange(async (value) => {
-        this.plugin.settings.autoBackupPath = value.trim();
-        await this.plugin.saveSettings();
-      })),
-      this.plugin.settings.autoBackupEnabled
-    );
-    const api = section("Local API (automation)", true);
-    const apiDependentRefs = [];
-    new import_obsidian3.Setting(api).setName("Enable local HTTP API").setDesc("Loopback-only, token-authed API so external tooling (the bundled MCP server, Claude sessions, scripts) can list, switch, and reveal workspaces. Desktop only.").addToggle((toggle) => toggle.setValue(this.plugin.settings.apiEnabled).onChange(async (value) => {
+    });
+    stField(importBackup, "Obsidian core Workspaces plugin", importRow, {
+      desc: "Import all workspaces from the built-in Workspaces plugin (.obsidian/workspaces.json). Import skips existing workspaces with the same name. Import and overwrite deletes all existing workspaces first."
+    });
+    const backupPath = createDiv({ cls: "wn-set-item" });
+    const backupInput = stText(s.autoBackupPath, "Enter absolute path...", async (v) => {
+      s.autoBackupPath = v;
+      await save();
+    }, { mono: true });
+    backupInput.setAttribute("aria-label", "Backup folder");
+    backupPath.appendChild(backupInput);
+    backupPath.createEl("p", {
+      cls: "wn-set-desc",
+      text: "Backup folder. Absolute path where the backup file is saved (e.g. /home/user/backups or C:\\backups). Leave empty to use the vault root."
+    });
+    stDependents([backupPath], s.autoBackupEnabled);
+    stField(importBackup, "Backup", [
+      stSwitchLabeled("Auto-backup on save", s.autoBackupEnabled, async (v) => {
+        s.autoBackupEnabled = v;
+        stDependents([backupPath], v);
+        await save();
+      }, "Automatically write a backup of all settings and workspaces when configuration changes. Desktop only."),
+      backupPath
+    ]);
+    const api = stGrid(section("api", "Local API (automation)", false, () => s.apiEnabled ? `on, port ${s.apiPort}` : "off"));
+    const tokenCode = createEl("code", { cls: "wn-set-token" });
+    const showToken = () => tokenCode.setText(s.apiToken || "Generated when the API is first enabled.");
+    showToken();
+    const portLive = stLive("");
+    const checkPort = (raw) => {
+      const text = raw.trim();
+      const port = Number(text);
+      const ok = /^\d+$/.test(text) && port >= PORT_MIN && port <= PORT_MAX;
+      portInput.toggleClass("is-fault", !ok);
+      portLive.set(ok ? "valid port" : `must be ${PORT_MIN} to ${PORT_MAX}; still using ${s.apiPort}`, !ok);
+      return ok ? port : null;
+    };
+    const portInput = stText(String(s.apiPort), String(DEFAULT_SETTINGS.apiPort), async (v) => {
       var _a2;
-      this.plugin.settings.apiEnabled = value;
-      if (value && !this.plugin.settings.apiToken) {
-        this.plugin.settings.apiToken = generateToken();
-      }
-      await this.plugin.saveSettings();
-      (_a2 = this.plugin.apiServer) == null ? void 0 : _a2.restart();
-      for (const s of apiDependentRefs)
-        s.settingEl.style.display = value ? "" : "none";
-      this.display();
-    }));
-    apiDependentRefs.push(dependent(
-      new import_obsidian3.Setting(api).setName("Port").setDesc("Loopback port for this vault's API. Each vault instance needs its own port.").addText((text) => text.setValue(String(this.plugin.settings.apiPort)).onChange(async (value) => {
+      const port = checkPort(v);
+      if (port === null || port === s.apiPort)
+        return;
+      s.apiPort = port;
+      await save();
+      (_a2 = plugin.apiServer) == null ? void 0 : _a2.restart();
+    }, { mono: true, onInput: (v) => {
+      checkPort(v);
+    } });
+    portInput.setAttribute("inputmode", "numeric");
+    checkPort(portInput.value);
+    const tokenRow = createDiv({ cls: "wn-set-btnrow" });
+    tokenRow.appendChild(tokenCode);
+    tokenRow.createEl("button", { text: "Regenerate", attr: { type: "button" } }).addEventListener("click", async () => {
+      var _a2;
+      s.apiToken = generateToken();
+      await save();
+      (_a2 = plugin.apiServer) == null ? void 0 : _a2.restart();
+      showToken();
+      notify("API token regenerated; update any configured clients", "warn");
+    });
+    stField(
+      api,
+      "HTTP API",
+      stSwitchLabeled("Enable local HTTP API", s.apiEnabled, async (v) => {
         var _a2;
-        const port = parseInt(value, 10);
-        if (!Number.isInteger(port) || port < 1024 || port > 65535)
-          return;
-        this.plugin.settings.apiPort = port;
-        await this.plugin.saveSettings();
-        (_a2 = this.plugin.apiServer) == null ? void 0 : _a2.restart();
-      })),
-      this.plugin.settings.apiEnabled
-    ));
-    apiDependentRefs.push(dependent(
-      new import_obsidian3.Setting(api).setName("Token").setDesc(this.plugin.settings.apiToken ? `Bearer token for API calls: ${this.plugin.settings.apiToken}` : "Generated when the API is first enabled.").addButton((button) => button.setButtonText("Regenerate").onClick(async () => {
-        var _a2;
-        this.plugin.settings.apiToken = generateToken();
-        await this.plugin.saveSettings();
-        (_a2 = this.plugin.apiServer) == null ? void 0 : _a2.restart();
-        this.display();
-        notify("API token regenerated; update any configured clients", "warn");
-      })),
-      this.plugin.settings.apiEnabled
-    ));
-    const maintenance = section("Maintenance", true);
-    new import_obsidian3.Setting(maintenance).setName("Debug mode").setDesc("Log detailed information about folder expansion state and workspace operations to the console (open Developer Tools to view).").addToggle((toggle) => toggle.setValue(this.plugin.settings.debugMode).onChange(async (value) => {
-      this.plugin.settings.debugMode = value;
-      await this.plugin.saveSettings();
-      if (value) {
-        notify("Debug mode enabled. Open Developer Tools (Ctrl+Shift+I) to view logs.");
+        s.apiEnabled = v;
+        if (v && !s.apiToken)
+          s.apiToken = generateToken();
+        stDependents([portTile, tokenTile], v);
+        showToken();
+        await save();
+        (_a2 = plugin.apiServer) == null ? void 0 : _a2.restart();
+      }, "Loopback-only, token-authed API so external tooling (the bundled MCP server, scripts) can list, switch, and reveal workspaces. Desktop only.")
+    );
+    const portTile = stField(api, "Port", [portInput, portLive.el], {
+      desc: "Loopback port for this vault's API. Each vault instance needs its own port."
+    });
+    const tokenTile = stField(api, "Token", tokenRow, {
+      full: true,
+      desc: "Bearer token for API calls. After regenerating, update any configured clients."
+    });
+    stDependents([portTile, tokenTile], s.apiEnabled);
+    const danger = stSection(containerEl, "Danger").body;
+    danger.addClass("wn-set-dangers");
+    const dangerRow = (title, text, action, onClick) => {
+      var _a2;
+      const btn = stDanger(danger, text, action, onClick);
+      const desc = (_a2 = btn.parentElement) == null ? void 0 : _a2.querySelector("p");
+      if (desc) {
+        desc.empty();
+        desc.createEl("strong", { text: title });
+        desc.createSpan({ text: ` ${text}` });
       }
-    }));
-    const danger = maintenance.createDiv("wn-danger-zone");
-    danger.createEl("div", { cls: "wn-danger-zone-heading", text: "Danger zone" });
-    new import_obsidian3.Setting(danger).setName("Reset all workspace styles").setDesc("Clear all icons, colors, and formatting from all workspaces.").addButton((button) => button.setButtonText("Reset Styles").setWarning().onClick(async () => {
+    };
+    dangerRow("Reset all workspace styles.", "Clear all icons, colors, and formatting from all workspaces.", "Reset styles", () => {
+      const count = manager.getWorkspaceNames().length;
       createConfirmationDialog(this.app, {
-        title: "Reset All Styles?",
-        text: "This will remove all icons, colors, and formatting from all workspaces. This cannot be undone.",
-        cta: "Reset All",
+        title: "Reset all styles?",
+        text: `Remove the icons, colors and formatting from all ${plural(count, "workspace")}? This cannot be undone.`,
+        cta: "Reset all",
         onAccept: async () => {
-          this.plugin.getWorkspaceManager().clearAllStyles();
-          this.plugin.updateStatusBar();
-          await this.plugin.saveSettings();
+          manager.clearAllStyles();
+          plugin.updateStatusBar();
+          await save();
           notify("All workspace styles have been reset", "success");
         }
       });
-    }));
-    new import_obsidian3.Setting(danger).setName("Reset settings to defaults").setDesc("Restore every plugin setting to its shipped default. Workspaces, groups, and styles are not touched.").addButton((button) => button.setButtonText("Reset Settings").setWarning().onClick(async () => {
-      createConfirmationDialog(this.app, {
-        title: "Reset Settings?",
-        text: "This will restore all plugin settings to their defaults. Your workspaces, groups, and styles are kept. This cannot be undone.",
-        cta: "Reset",
-        onAccept: async () => {
-          var _a2;
-          Object.assign(this.plugin.settings, structuredClone(DEFAULT_SETTINGS));
-          await this.plugin.saveSettings();
-          (_a2 = this.plugin.apiServer) == null ? void 0 : _a2.restart();
-          this.plugin.updateStatusBar();
-          this.plugin.applyGlyphSetting();
-          this.display();
-          notify("Settings reset to defaults", "success");
-        }
-      });
-    }));
-    new import_obsidian3.Setting(danger).setName("Delete all workspaces").setDesc("Remove every workspace and group. The plugin returns to a fresh, empty state. Settings are kept.").addButton((button) => button.setButtonText("Delete All").setWarning().onClick(async () => {
+    });
+    dangerRow("Delete all workspaces.", "Remove every workspace and group. The plugin returns to a fresh, empty state. Settings are kept.", "Delete all", () => {
+      const count = manager.getWorkspaceNames().length;
+      const groupCount = manager.getGroups().length;
       createTypedConfirmationDialog(this.app, {
-        title: "Delete All Workspaces?",
-        text: "This permanently removes every workspace, group, and style. This cannot be undone.",
+        title: "Delete all workspaces?",
+        text: `Delete all ${plural(count, "workspace")} and ${plural(groupCount, "group")}, with their styles? This cannot be undone.`,
         requiredText: "DELETE",
-        cta: "Delete All",
+        cta: "Delete all",
         onAccept: async () => {
-          this.plugin.getWorkspaceManager().resetAllWorkspaces();
-          this.plugin.navigationLayouts.clear();
-          this.plugin.settings.defaultGroup = "";
-          await this.plugin.saveSettings();
-          this.plugin.refreshWorkspaceCommands();
-          this.plugin.updateStatusBar();
-          this.plugin.refreshSidebarView();
+          manager.resetAllWorkspaces();
+          plugin.navigationLayouts.clear();
+          s.defaultGroup = "";
+          await plugin.saveSettings();
+          plugin.refreshWorkspaceCommands();
+          plugin.updateStatusBar();
+          plugin.refreshSidebarView();
           this.display();
           notify("All workspaces deleted", "success");
         }
       });
-    }));
+    });
+    const strip = danger.createDiv({ cls: "wn-set-danger" });
+    strip.appendChild(stSwitchLabeled("Debug logging", s.debugMode, async (v) => {
+      s.debugMode = v;
+      await save();
+      if (v)
+        notify("Debug logging enabled. Open Developer Tools (Ctrl+Shift+I) to view logs.");
+    }, "Log folder expansion state and workspace operations to the console (open Developer Tools to view)."));
+    strip.createEl("button", { cls: "wn-set-btn-warn", text: "Reset to defaults", attr: { type: "button" } }).addEventListener("click", () => {
+      const total = Object.keys(DEFAULT_SETTINGS).length;
+      const named = [];
+      if (s.pinnedViews.length > 0)
+        named.push(`your ${plural(s.pinnedViews.length, "pinned view")}`);
+      if (s.apiToken)
+        named.push("the API token");
+      const including = named.length > 0 ? `, including ${named.join(" and ")}` : "";
+      const clients = s.apiToken ? " Clients that use the token will need the new one." : "";
+      createConfirmationDialog(this.app, {
+        title: "Reset settings?",
+        text: `Reset all ${plural(total, "setting")}${including}?${clients} Workspaces, groups and styles are kept.`,
+        cta: "Reset",
+        onAccept: async () => {
+          var _a2;
+          Object.assign(plugin.settings, structuredClone(DEFAULT_SETTINGS));
+          await plugin.saveSettings();
+          (_a2 = plugin.apiServer) == null ? void 0 : _a2.restart();
+          plugin.updateStatusBar();
+          plugin.applyGlyphSetting();
+          this.display();
+          notify("Settings reset to defaults", "success");
+        }
+      });
+    });
   }
 };
 
 // src/workspace-modal.ts
-var import_obsidian5 = require("obsidian");
+var import_obsidian6 = require("obsidian");
 
 // ../../../../../../home/gauol/Scratch/obsidian/obsidian-workspace-navigator/node_modules/@popperjs/core/lib/enums.js
 var top = "top";
@@ -2004,7 +2324,7 @@ var createPopper = /* @__PURE__ */ popperGenerator({
 });
 
 // src/group-header.ts
-var import_obsidian4 = require("obsidian");
+var import_obsidian5 = require("obsidian");
 var NO_GROUP_KEY = "\0nogroup";
 function renderGroupHeader(container, config) {
   const {
@@ -2038,7 +2358,7 @@ function renderGroupHeader(container, config) {
   if (useManualOrder && hasGroups) {
     const dragHandle = document.createElement("span");
     dragHandle.className = "wn-group-drag-handle";
-    (0, import_obsidian4.setIcon)(dragHandle, "grip-vertical");
+    (0, import_obsidian5.setIcon)(dragHandle, "grip-vertical");
     if (!isNoGroup && onDragStart) {
       dragHandle.setAttribute("aria-label", "Drag to reorder group");
       dragHandle.addEventListener("mousedown", (evt) => {
@@ -2062,7 +2382,7 @@ function renderGroupHeader(container, config) {
   }
   const chevron = document.createElement("span");
   chevron.className = "wn-group-chevron";
-  (0, import_obsidian4.setIcon)(chevron, isCollapsed ? "chevron-right" : "chevron-down");
+  (0, import_obsidian5.setIcon)(chevron, isCollapsed ? "chevron-right" : "chevron-down");
   chevron.setAttribute("aria-label", isCollapsed ? "Expand group" : "Collapse group");
   chevron.addEventListener("click", (evt) => {
     evt.stopPropagation();
@@ -2070,19 +2390,19 @@ function renderGroupHeader(container, config) {
   });
   container.appendChild(chevron);
   const groupIcon = isNoGroup ? workspaceManager.getGroupIcon(NO_GROUP_KEY) : workspaceManager.getGroupIcon(groupName);
-  const iconSpan = document.createElement("span");
-  iconSpan.className = "wn-group-icon";
+  const iconSpan2 = document.createElement("span");
+  iconSpan2.className = "wn-group-icon";
   if (groupIcon) {
-    (0, import_obsidian4.setIcon)(iconSpan, groupIcon);
+    (0, import_obsidian5.setIcon)(iconSpan2, groupIcon);
     const iconColor = isNoGroup ? workspaceManager.getGroupIconColor(NO_GROUP_KEY) : workspaceManager.getGroupIconColor(groupName);
     if (iconColor) {
-      iconSpan.style.color = iconColor;
+      iconSpan2.style.color = iconColor;
     }
   } else {
-    (0, import_obsidian4.setIcon)(iconSpan, "folder");
-    iconSpan.addClass("is-default");
+    (0, import_obsidian5.setIcon)(iconSpan2, "folder");
+    iconSpan2.addClass("is-default");
   }
-  container.appendChild(iconSpan);
+  container.appendChild(iconSpan2);
   const textSpan = document.createElement("span");
   textSpan.className = "wn-group-text";
   textSpan.textContent = displayName;
@@ -2110,7 +2430,7 @@ function renderGroupHeader(container, config) {
   }
   const editBtn = document.createElement("span");
   editBtn.className = "wn-group-edit-btn wn-group-rename-btn";
-  (0, import_obsidian4.setIcon)(editBtn, "pencil");
+  (0, import_obsidian5.setIcon)(editBtn, "pencil");
   editBtn.setAttribute("aria-label", isNoGroup ? "Edit ungrouped settings" : "Edit group");
   editBtn.addEventListener("click", (evt) => {
     evt.stopPropagation();
@@ -2119,7 +2439,7 @@ function renderGroupHeader(container, config) {
   container.appendChild(editBtn);
   const deleteBtn = document.createElement("span");
   deleteBtn.className = "wn-group-edit-btn wn-group-delete-btn";
-  (0, import_obsidian4.setIcon)(deleteBtn, "trash-2");
+  (0, import_obsidian5.setIcon)(deleteBtn, "trash-2");
   if (isNoGroup) {
     deleteBtn.addClass("wn-group-edit-btn-disabled");
   } else {
@@ -2317,7 +2637,7 @@ var PRESET_COLORS = [
 function renderIconGrid(card, getSelected, onSelect) {
   const grid = card.createDiv("wn-icon-grid");
   const noIconBtn = grid.createEl("button", { cls: "wn-icon-btn-grid" });
-  (0, import_obsidian5.setIcon)(noIconBtn, "x");
+  (0, import_obsidian6.setIcon)(noIconBtn, "x");
   noIconBtn.setAttribute("aria-label", "No icon");
   if (!getSelected())
     noIconBtn.addClass("is-selected");
@@ -2328,7 +2648,7 @@ function renderIconGrid(card, getSelected, onSelect) {
   });
   for (const iconName of LUCIDE_ICONS) {
     const btn = grid.createEl("button", { cls: "wn-icon-btn-grid" });
-    (0, import_obsidian5.setIcon)(btn, iconName);
+    (0, import_obsidian6.setIcon)(btn, iconName);
     btn.setAttribute("aria-label", iconName);
     if (iconName === getSelected())
       btn.addClass("is-selected");
@@ -2340,7 +2660,7 @@ function renderIconGrid(card, getSelected, onSelect) {
   }
 }
 function renderSwatchRow(card, label, getSelected, onSelect) {
-  new import_obsidian5.Setting(card).setName(label).then((setting) => {
+  new import_obsidian6.Setting(card).setName(label).then((setting) => {
     const swatches = setting.controlEl.createDiv("wn-color-swatches");
     for (const { color, name } of PRESET_COLORS) {
       const swatch = swatches.createEl("button", { cls: "wn-color-swatch" });
@@ -2355,7 +2675,7 @@ function renderSwatchRow(card, label, getSelected, onSelect) {
       });
     }
     const noColor = swatches.createEl("button", { cls: "wn-color-swatch wn-color-none" });
-    (0, import_obsidian5.setIcon)(noColor, "x");
+    (0, import_obsidian6.setIcon)(noColor, "x");
     noColor.setAttribute("aria-label", "No color");
     if (!getSelected())
       noColor.addClass("is-selected");
@@ -2366,7 +2686,7 @@ function renderSwatchRow(card, label, getSelected, onSelect) {
     });
   });
 }
-var WorkspaceStyleModal = class extends import_obsidian5.Modal {
+var WorkspaceStyleModal = class extends import_obsidian6.Modal {
   constructor(app, plugin, workspaceName, currentStyle, onSubmit) {
     super(app);
     this.plugin = plugin;
@@ -2395,7 +2715,7 @@ var WorkspaceStyleModal = class extends import_obsidian5.Modal {
         return;
       iconPreview.empty();
       if (iconValue) {
-        (0, import_obsidian5.setIcon)(iconPreview, iconValue);
+        (0, import_obsidian6.setIcon)(iconPreview, iconValue);
         iconPreview.style.color = iconColorValue || "";
       }
       namePreview.textContent = renameValue || this.workspaceName;
@@ -2407,7 +2727,7 @@ var WorkspaceStyleModal = class extends import_obsidian5.Modal {
     iconPreview = previewContainer.createSpan("wn-style-preview-icon");
     namePreview = previewContainer.createSpan("wn-style-preview-name");
     if (iconValue) {
-      (0, import_obsidian5.setIcon)(iconPreview, iconValue);
+      (0, import_obsidian6.setIcon)(iconPreview, iconValue);
       if (iconColorValue)
         iconPreview.style.color = iconColorValue;
     }
@@ -2420,14 +2740,14 @@ var WorkspaceStyleModal = class extends import_obsidian5.Modal {
       namePreview.style.fontStyle = "italic";
     const generalCard = contentEl.createDiv("wn-style-card");
     generalCard.createDiv({ cls: "wn-style-card-label", text: "General" });
-    new import_obsidian5.Setting(generalCard).setName("Name").addText((text) => {
+    new import_obsidian6.Setting(generalCard).setName("Name").addText((text) => {
       text.setValue(this.workspaceName);
       text.onChange((value) => {
         renameValue = value.trim();
         updatePreview();
       });
     });
-    new import_obsidian5.Setting(generalCard).setName("Group").addDropdown((dropdown) => {
+    new import_obsidian6.Setting(generalCard).setName("Group").addDropdown((dropdown) => {
       dropdown.addOption("", "(None)");
       for (const group of existingGroups) {
         dropdown.addOption(group, group);
@@ -2460,7 +2780,7 @@ var WorkspaceStyleModal = class extends import_obsidian5.Modal {
       nameColorValue = v;
       updatePreview();
     });
-    new import_obsidian5.Setting(nameCard).setName("Format").addToggle((toggle) => toggle.setValue(nameBoldValue).setTooltip("Bold").onChange((value) => {
+    new import_obsidian6.Setting(nameCard).setName("Format").addToggle((toggle) => toggle.setValue(nameBoldValue).setTooltip("Bold").onChange((value) => {
       nameBoldValue = value;
       updatePreview();
     })).addToggle((toggle) => toggle.setValue(nameItalicValue).setTooltip("Italic").onChange((value) => {
@@ -2494,7 +2814,7 @@ var WorkspaceStyleModal = class extends import_obsidian5.Modal {
       });
       this.close();
     };
-    new import_obsidian5.Setting(contentEl).addButton((btn) => btn.setButtonText("Clear All").onClick(() => {
+    new import_obsidian6.Setting(contentEl).addButton((btn) => btn.setButtonText("Clear All").onClick(() => {
       this.onSubmit({
         group: "",
         icon: "",
@@ -2515,7 +2835,7 @@ var WorkspaceStyleModal = class extends import_obsidian5.Modal {
     this.contentEl.empty();
   }
 };
-var GroupStylePickerModal = class extends import_obsidian5.Modal {
+var GroupStylePickerModal = class extends import_obsidian6.Modal {
   constructor(app, plugin, groupName, onSubmit) {
     super(app);
     this.plugin = plugin;
@@ -2543,7 +2863,7 @@ var GroupStylePickerModal = class extends import_obsidian5.Modal {
         return;
       iconPreview.empty();
       if (iconValue) {
-        (0, import_obsidian5.setIcon)(iconPreview, iconValue);
+        (0, import_obsidian6.setIcon)(iconPreview, iconValue);
         iconPreview.style.color = iconColorValue || "";
       }
       namePreview.textContent = renameValue || displayName;
@@ -2555,7 +2875,7 @@ var GroupStylePickerModal = class extends import_obsidian5.Modal {
     iconPreview = previewContainer.createSpan("wn-style-preview-icon");
     namePreview = previewContainer.createSpan("wn-style-preview-name");
     if (iconValue) {
-      (0, import_obsidian5.setIcon)(iconPreview, iconValue);
+      (0, import_obsidian6.setIcon)(iconPreview, iconValue);
       if (iconColorValue)
         iconPreview.style.color = iconColorValue;
     }
@@ -2568,7 +2888,7 @@ var GroupStylePickerModal = class extends import_obsidian5.Modal {
       namePreview.style.fontStyle = "italic";
     const generalCard = contentEl.createDiv("wn-style-card");
     generalCard.createDiv({ cls: "wn-style-card-label", text: "General" });
-    new import_obsidian5.Setting(generalCard).setName("Name").addText((text) => {
+    new import_obsidian6.Setting(generalCard).setName("Name").addText((text) => {
       text.setValue(isNoGroup ? "" : this.groupName);
       text.setPlaceholder(isNoGroup ? "Enter group name..." : "");
       text.onChange((value) => {
@@ -2592,7 +2912,7 @@ var GroupStylePickerModal = class extends import_obsidian5.Modal {
       textColorValue = v;
       updatePreview();
     });
-    new import_obsidian5.Setting(nameCard).setName("Format").addToggle((toggle) => toggle.setValue(textBoldValue).setTooltip("Bold").onChange((value) => {
+    new import_obsidian6.Setting(nameCard).setName("Format").addToggle((toggle) => toggle.setValue(textBoldValue).setTooltip("Bold").onChange((value) => {
       textBoldValue = value;
       updatePreview();
     })).addToggle((toggle) => toggle.setValue(textItalicValue).setTooltip("Italic").onChange((value) => {
@@ -2627,7 +2947,7 @@ var GroupStylePickerModal = class extends import_obsidian5.Modal {
       });
       this.close();
     };
-    new import_obsidian5.Setting(contentEl).addButton((btn) => btn.setButtonText("Clear All").onClick(() => {
+    new import_obsidian6.Setting(contentEl).addButton((btn) => btn.setButtonText("Clear All").onClick(() => {
       this.onSubmit({
         newName: null,
         icon: null,
@@ -2648,7 +2968,7 @@ var GroupStylePickerModal = class extends import_obsidian5.Modal {
     this.contentEl.empty();
   }
 };
-var WorkspacePickerModal = class extends import_obsidian5.FuzzySuggestModal {
+var WorkspacePickerModal = class extends import_obsidian6.FuzzySuggestModal {
   constructor(app, plugin, filePath, follow, onSelect) {
     super(app);
     this.plugin = plugin;
@@ -2676,13 +2996,13 @@ var WorkspacePickerModal = class extends import_obsidian5.FuzzySuggestModal {
     if (alreadyHasFile) {
       el.addClass("wn-picker-disabled");
     }
-    const icon = workspaceManager.getWorkspaceIcon(workspaceName);
-    if (icon) {
-      const iconSpan = el.createSpan("wn-picker-icon");
-      (0, import_obsidian5.setIcon)(iconSpan, icon);
+    const icon2 = workspaceManager.getWorkspaceIcon(workspaceName);
+    if (icon2) {
+      const iconSpan2 = el.createSpan("wn-picker-icon");
+      (0, import_obsidian6.setIcon)(iconSpan2, icon2);
       const iconColor = workspaceManager.getWorkspaceIconColor(workspaceName);
       if (iconColor)
-        iconSpan.style.color = iconColor;
+        iconSpan2.style.color = iconColor;
     }
     const nameSpan = el.createSpan("wn-picker-name");
     nameSpan.textContent = workspaceName;
@@ -2695,7 +3015,7 @@ var WorkspacePickerModal = class extends import_obsidian5.FuzzySuggestModal {
       nameSpan.style.fontStyle = "italic";
     if (alreadyHasFile) {
       const indicator = el.createSpan("wn-picker-has-file");
-      (0, import_obsidian5.setIcon)(indicator, "layers");
+      (0, import_obsidian6.setIcon)(indicator, "layers");
       indicator.setAttribute("aria-label", "File already open in this workspace");
     }
     const group = workspaceManager.getWorkspaceGroup(workspaceName);
@@ -2714,7 +3034,7 @@ var WorkspacePickerModal = class extends import_obsidian5.FuzzySuggestModal {
     this.onSelect(workspace);
   }
 };
-var WorkspaceSwitcherModal = class extends import_obsidian5.FuzzySuggestModal {
+var WorkspaceSwitcherModal = class extends import_obsidian6.FuzzySuggestModal {
   constructor(app, plugin) {
     super(app);
     this.popper = null;
@@ -2745,7 +3065,7 @@ var WorkspaceSwitcherModal = class extends import_obsidian5.FuzzySuggestModal {
         { command: "esc", purpose: "cancel" }
       ]);
     }
-    this.scope = new import_obsidian5.Scope();
+    this.scope = new import_obsidian6.Scope();
     this.setupScope();
   }
   setupScope() {
@@ -2874,7 +3194,7 @@ var WorkspaceSwitcherModal = class extends import_obsidian5.FuzzySuggestModal {
     const addGroupBtn = document.createElement("button");
     addGroupBtn.className = "wn-action-btn btn-add-group";
     const groupIcon = document.createElement("span");
-    (0, import_obsidian5.setIcon)(groupIcon, "folder-plus");
+    (0, import_obsidian6.setIcon)(groupIcon, "folder-plus");
     addGroupBtn.appendChild(groupIcon);
     addGroupBtn.appendChild(document.createTextNode("Group"));
     addGroupBtn.setAttribute("aria-label", "Create a new group");
@@ -2887,7 +3207,7 @@ var WorkspaceSwitcherModal = class extends import_obsidian5.FuzzySuggestModal {
     const addWorkspaceBtn = document.createElement("button");
     addWorkspaceBtn.className = "wn-action-btn btn-add-workspace";
     const workspaceIcon = document.createElement("span");
-    (0, import_obsidian5.setIcon)(workspaceIcon, "file-plus");
+    (0, import_obsidian6.setIcon)(workspaceIcon, "file-plus");
     addWorkspaceBtn.appendChild(workspaceIcon);
     addWorkspaceBtn.appendChild(document.createTextNode("Workspace"));
     addWorkspaceBtn.setAttribute("aria-label", "Save current layout as new workspace");
@@ -2899,7 +3219,7 @@ var WorkspaceSwitcherModal = class extends import_obsidian5.FuzzySuggestModal {
     bottomActions.appendChild(addWorkspaceBtn);
     const sidebarBtn = document.createElement("button");
     sidebarBtn.className = "wn-action-btn btn-sidebar";
-    (0, import_obsidian5.setIcon)(sidebarBtn, "panel-left");
+    (0, import_obsidian6.setIcon)(sidebarBtn, "panel-left");
     sidebarBtn.setAttribute("aria-label", "Open sidebar navigator");
     sidebarBtn.addEventListener("click", (evt) => {
       evt.preventDefault();
@@ -2911,7 +3231,7 @@ var WorkspaceSwitcherModal = class extends import_obsidian5.FuzzySuggestModal {
     if (this.plugin.settings.showStyleSettingsInModal && this.plugin.isStyleSettingsEnabled()) {
       const styleBtn = document.createElement("button");
       styleBtn.className = "wn-action-btn btn-style-settings";
-      (0, import_obsidian5.setIcon)(styleBtn, "palette");
+      (0, import_obsidian6.setIcon)(styleBtn, "palette");
       styleBtn.setAttribute("aria-label", "Open Style Settings");
       styleBtn.addEventListener("click", (evt) => {
         evt.preventDefault();
@@ -2923,7 +3243,7 @@ var WorkspaceSwitcherModal = class extends import_obsidian5.FuzzySuggestModal {
     }
     const settingsBtn = document.createElement("button");
     settingsBtn.className = "wn-action-btn btn-settings";
-    (0, import_obsidian5.setIcon)(settingsBtn, "settings");
+    (0, import_obsidian6.setIcon)(settingsBtn, "settings");
     settingsBtn.setAttribute("aria-label", "Open plugin settings");
     settingsBtn.addEventListener("click", (evt) => {
       evt.preventDefault();
@@ -2942,10 +3262,10 @@ var WorkspaceSwitcherModal = class extends import_obsidian5.FuzzySuggestModal {
     const anyCollapsed = allGroups.some((g) => workspaceManager.isGroupCollapsed(g));
     btn.empty();
     if (anyCollapsed) {
-      (0, import_obsidian5.setIcon)(btn, "chevrons-up");
+      (0, import_obsidian6.setIcon)(btn, "chevrons-up");
       btn.setAttribute("aria-label", "Expand all groups");
     } else {
-      (0, import_obsidian5.setIcon)(btn, "chevrons-down");
+      (0, import_obsidian6.setIcon)(btn, "chevrons-down");
       btn.setAttribute("aria-label", "Collapse all groups");
     }
   }
@@ -3363,17 +3683,17 @@ var WorkspaceSwitcherModal = class extends import_obsidian5.FuzzySuggestModal {
         this.startWorkspaceDrag(evt, workspaceName, el);
       });
     }
-    const icon = workspaceManager.getWorkspaceIcon(workspaceName);
+    const icon2 = workspaceManager.getWorkspaceIcon(workspaceName);
     const iconColor = workspaceManager.getWorkspaceIconColor(workspaceName);
-    const iconSpan = el.createSpan("wn-icon-column");
-    if (icon) {
-      (0, import_obsidian5.setIcon)(iconSpan, icon);
+    const iconSpan2 = el.createSpan("wn-icon-column");
+    if (icon2) {
+      (0, import_obsidian6.setIcon)(iconSpan2, icon2);
       if (iconColor) {
-        iconSpan.style.color = iconColor;
+        iconSpan2.style.color = iconColor;
       }
     } else {
-      (0, import_obsidian5.setIcon)(iconSpan, "layout-grid");
-      iconSpan.addClass("is-default");
+      (0, import_obsidian6.setIcon)(iconSpan2, "layout-grid");
+      iconSpan2.addClass("is-default");
     }
     const textSpan = el.createSpan("wn-name-text");
     textSpan.textContent = textContent;
@@ -3390,19 +3710,19 @@ var WorkspaceSwitcherModal = class extends import_obsidian5.FuzzySuggestModal {
         el.addClass("is-active");
       }
       const activeCheck = el.createSpan("wn-active-check");
-      (0, import_obsidian5.setIcon)(activeCheck, "check");
+      (0, import_obsidian6.setIcon)(activeCheck, "check");
       activeCheck.setAttribute("aria-label", "Current workspace");
     }
     const deleteBtn = el.createDiv("wn-delete-btn wn-row-action-btn wn-row-delete");
     deleteBtn.setAttribute("aria-label", "Delete workspace");
-    (0, import_obsidian5.setIcon)(deleteBtn, "trash-2");
+    (0, import_obsidian6.setIcon)(deleteBtn, "trash-2");
     deleteBtn.addEventListener("click", (evt) => {
       evt.stopPropagation();
       this.deleteWorkspace(workspaceName);
     });
     const editBtn = el.createDiv("wn-rename-btn wn-row-action-btn wn-row-edit");
     editBtn.setAttribute("aria-label", "Edit workspace");
-    (0, import_obsidian5.setIcon)(editBtn, "pencil");
+    (0, import_obsidian6.setIcon)(editBtn, "pencil");
     editBtn.addEventListener("click", (evt) => {
       evt.stopPropagation();
       this.onIconClick(workspaceName);
@@ -3593,9 +3913,9 @@ var WorkspaceSwitcherModal = class extends import_obsidian5.FuzzySuggestModal {
         for (const workspace of ungrouped) {
           workspaceManager.setWorkspaceGroup(workspace, newName);
         }
-        const icon = workspaceManager.getGroupIcon("\0nogroup");
-        if (icon) {
-          workspaceManager.setGroupIcon(newName, icon);
+        const icon2 = workspaceManager.getGroupIcon("\0nogroup");
+        if (icon2) {
+          workspaceManager.setGroupIcon(newName, icon2);
           workspaceManager.setGroupIcon("\0nogroup", null);
         }
         const iconColor = workspaceManager.getGroupIconColor("\0nogroup");
@@ -3667,7 +3987,7 @@ var WorkspaceSwitcherModal = class extends import_obsidian5.FuzzySuggestModal {
           for (const workspace of ungrouped) {
             workspaceManager.setWorkspaceGroup(workspace, result.newName);
           }
-          const icon = workspaceManager.getGroupIcon("\0nogroup");
+          const icon2 = workspaceManager.getGroupIcon("\0nogroup");
           const iconColor = workspaceManager.getGroupIconColor("\0nogroup");
           const color = workspaceManager.getGroupColor("\0nogroup");
           const bold = workspaceManager.getGroupBold("\0nogroup");
@@ -3679,8 +3999,8 @@ var WorkspaceSwitcherModal = class extends import_obsidian5.FuzzySuggestModal {
           workspaceManager.setGroupBold("\0nogroup", false);
           workspaceManager.setGroupItalic("\0nogroup", false);
           workspaceManager.setGroupCollapsed("\0nogroup", false);
-          if (icon)
-            workspaceManager.setGroupIcon(result.newName, icon);
+          if (icon2)
+            workspaceManager.setGroupIcon(result.newName, icon2);
           if (iconColor)
             workspaceManager.setGroupIconColor(result.newName, iconColor);
           if (color)
@@ -4143,12 +4463,12 @@ var _WorkspaceManager = class _WorkspaceManager {
   /**
    * Set group icon
    */
-  setGroupIcon(group, icon) {
+  setGroupIcon(group, icon2) {
     if (!this.storage.groupIcons) {
       this.storage.groupIcons = {};
     }
-    if (icon) {
-      this.storage.groupIcons[group] = icon;
+    if (icon2) {
+      this.storage.groupIcons[group] = icon2;
     } else {
       delete this.storage.groupIcons[group];
     }
@@ -4572,15 +4892,15 @@ var _WorkspaceManager = class _WorkspaceManager {
   /**
    * Set workspace icon (Lucide icon name)
    */
-  setWorkspaceIcon(name, icon, color) {
+  setWorkspaceIcon(name, icon2, color) {
     const workspace = this.getWorkspace(name);
     if (!workspace)
       return;
     if (!workspace.metadata) {
       workspace.metadata = {};
     }
-    if (icon) {
-      workspace.metadata.icon = icon;
+    if (icon2) {
+      workspace.metadata.icon = icon2;
     } else {
       delete workspace.metadata.icon;
     }
@@ -5375,7 +5695,7 @@ _WorkspaceManager.GROUP_STYLE_MAP_KEYS = [
 var WorkspaceManager = _WorkspaceManager;
 
 // src/workspace-sidebar-view.ts
-var import_obsidian6 = require("obsidian");
+var import_obsidian7 = require("obsidian");
 
 // src/open-settings.ts
 function openPluginSettings(app, pluginId) {
@@ -5391,13 +5711,12 @@ function openPluginSettings(app, pluginId) {
     return false;
   }
 }
-var GEAR_GLYPH = "\uF013";
-var GEAR_FALLBACK = "cfg";
+var GEAR_ICON = { glyph: "\uF013", lucide: ["settings"], text: "cfg" };
 
 // src/workspace-sidebar-view.ts
 var VIEW_TYPE_WORKSPACE_NAVIGATOR = "workspace-navigator-view";
 var NO_GROUP_KEY2 = "\0nogroup";
-var WorkspaceNavigatorView = class extends import_obsidian6.ItemView {
+var WorkspaceNavigatorView = class extends import_obsidian7.ItemView {
   constructor(leaf, plugin) {
     super(leaf);
     this.collapsedGroups = /* @__PURE__ */ new Set();
@@ -5443,11 +5762,11 @@ var WorkspaceNavigatorView = class extends import_obsidian6.ItemView {
   createHeaderActions(header) {
     const actionsContainer = header.createDiv("wn-sidebar-actions");
     const addGroupBtn = actionsContainer.createEl("button", { cls: "wn-sidebar-action-btn" });
-    (0, import_obsidian6.setIcon)(addGroupBtn, "folder-plus");
+    (0, import_obsidian7.setIcon)(addGroupBtn, "folder-plus");
     addGroupBtn.setAttribute("aria-label", "Create new group");
     addGroupBtn.addEventListener("click", () => this.createNewGroup());
     const addWorkspaceBtn = actionsContainer.createEl("button", { cls: "wn-sidebar-action-btn" });
-    (0, import_obsidian6.setIcon)(addWorkspaceBtn, "plus");
+    (0, import_obsidian7.setIcon)(addWorkspaceBtn, "plus");
     addWorkspaceBtn.setAttribute("aria-label", "Create new workspace");
     addWorkspaceBtn.addEventListener("click", () => this.createNewWorkspace());
     const expandGroupsBtn = actionsContainer.createEl("button", { cls: "wn-sidebar-action-btn" });
@@ -5464,16 +5783,12 @@ var WorkspaceNavigatorView = class extends import_obsidian6.ItemView {
     });
     if (this.plugin.settings.showStyleSettingsInSidebar && this.plugin.isStyleSettingsEnabled()) {
       const styleBtn = actionsContainer.createEl("button", { cls: "wn-sidebar-action-btn" });
-      (0, import_obsidian6.setIcon)(styleBtn, "palette");
+      (0, import_obsidian7.setIcon)(styleBtn, "palette");
       styleBtn.setAttribute("aria-label", "Open Style Settings");
       styleBtn.addEventListener("click", () => this.plugin.openStyleSettings());
     }
-    const nerd = this.plugin.settings.nerdFontIcons;
     const settingsBtn = actionsContainer.createEl("button", { cls: "wn-sidebar-action-btn wn-settings-gear" });
-    settingsBtn.createSpan({
-      cls: nerd ? "wn-nf" : "wn-glyph-fallback",
-      text: nerd ? GEAR_GLYPH : GEAR_FALLBACK
-    }).setAttribute("aria-hidden", "true");
+    iconSpan(settingsBtn, GEAR_ICON, this.plugin.settings.nerdFontIcons);
     settingsBtn.setAttribute("aria-label", "Settings");
     settingsBtn.addEventListener("click", () => {
       if (!openPluginSettings(this.app, this.plugin.manifest.id)) {
@@ -5486,10 +5801,10 @@ var WorkspaceNavigatorView = class extends import_obsidian6.ItemView {
     const anyCollapsed = groups.some((g) => this.collapsedGroups.has(g)) || this.collapsedGroups.has(NO_GROUP_KEY2);
     btn.empty();
     if (anyCollapsed) {
-      (0, import_obsidian6.setIcon)(btn, "chevrons-down");
+      (0, import_obsidian7.setIcon)(btn, "chevrons-down");
       btn.setAttribute("aria-label", "Expand all groups");
     } else {
-      (0, import_obsidian6.setIcon)(btn, "chevrons-up");
+      (0, import_obsidian7.setIcon)(btn, "chevrons-up");
       btn.setAttribute("aria-label", "Collapse all groups");
     }
   }
@@ -5498,10 +5813,10 @@ var WorkspaceNavigatorView = class extends import_obsidian6.ItemView {
     const anyCollapsed = workspaces.some((ws) => this.collapsedWorkspaces.has(ws));
     btn.empty();
     if (anyCollapsed) {
-      (0, import_obsidian6.setIcon)(btn, "unfold-vertical");
+      (0, import_obsidian7.setIcon)(btn, "unfold-vertical");
       btn.setAttribute("aria-label", "Expand all workspace files");
     } else {
-      (0, import_obsidian6.setIcon)(btn, "fold-vertical");
+      (0, import_obsidian7.setIcon)(btn, "fold-vertical");
       btn.setAttribute("aria-label", "Collapse all workspace files");
     }
   }
@@ -5555,7 +5870,7 @@ var WorkspaceNavigatorView = class extends import_obsidian6.ItemView {
     if (workspaceManager.getWorkspaceNames().length === 0 && workspaceManager.getGroups().length === 0) {
       const empty = this.treeContainer.createDiv("wn-sidebar-empty");
       const iconEl = empty.createDiv("wn-sidebar-empty-icon");
-      (0, import_obsidian6.setIcon)(iconEl, "layout-template");
+      (0, import_obsidian7.setIcon)(iconEl, "layout-template");
       empty.createDiv({ cls: "wn-sidebar-empty-hint", text: "No workspaces yet. Save your current layout to get started." });
       const cta = empty.createEl("button", { cls: "mod-cta", text: "Create workspace" });
       cta.addEventListener("click", () => this.createNewWorkspace());
@@ -5611,21 +5926,21 @@ var WorkspaceNavigatorView = class extends import_obsidian6.ItemView {
     groupHeader.addEventListener("drop", (evt) => this.onGroupDrop(evt, groupName));
     groupHeader.addEventListener("dragleave", (evt) => this.onDragLeave(evt));
     const chevron = groupHeader.createSpan("wn-sidebar-chevron");
-    (0, import_obsidian6.setIcon)(chevron, isCollapsed ? "chevron-right" : "chevron-down");
+    (0, import_obsidian7.setIcon)(chevron, isCollapsed ? "chevron-right" : "chevron-down");
     chevron.addEventListener("click", (evt) => {
       evt.stopPropagation();
       this.toggleGroup(groupName);
     });
-    const iconSpan = groupHeader.createSpan("wn-sidebar-group-icon");
+    const iconSpan2 = groupHeader.createSpan("wn-sidebar-group-icon");
     const groupIcon = workspaceManager.getGroupIcon(groupName);
     if (groupIcon) {
-      (0, import_obsidian6.setIcon)(iconSpan, groupIcon);
+      (0, import_obsidian7.setIcon)(iconSpan2, groupIcon);
       const iconColor = workspaceManager.getGroupIconColor(groupName);
       if (iconColor)
-        iconSpan.style.color = iconColor;
+        iconSpan2.style.color = iconColor;
     } else {
-      (0, import_obsidian6.setIcon)(iconSpan, "folder");
-      iconSpan.addClass("is-default");
+      (0, import_obsidian7.setIcon)(iconSpan2, "folder");
+      iconSpan2.addClass("is-default");
     }
     const nameSpan = groupHeader.createSpan("wn-sidebar-group-name");
     nameSpan.textContent = displayName;
@@ -5644,7 +5959,7 @@ var WorkspaceNavigatorView = class extends import_obsidian6.ItemView {
     }
     const actionsContainer = groupHeader.createDiv("wn-sidebar-group-actions");
     const editBtn = actionsContainer.createEl("button", { cls: "wn-sidebar-item-btn" });
-    (0, import_obsidian6.setIcon)(editBtn, "pencil");
+    (0, import_obsidian7.setIcon)(editBtn, "pencil");
     editBtn.setAttribute("aria-label", isNoGroup ? "Edit ungrouped style" : "Edit group");
     editBtn.addEventListener("click", (evt) => {
       evt.stopPropagation();
@@ -5652,7 +5967,7 @@ var WorkspaceNavigatorView = class extends import_obsidian6.ItemView {
     });
     if (!isNoGroup) {
       const deleteBtn = actionsContainer.createEl("button", { cls: "wn-sidebar-item-btn wn-sidebar-delete-btn" });
-      (0, import_obsidian6.setIcon)(deleteBtn, "trash-2");
+      (0, import_obsidian7.setIcon)(deleteBtn, "trash-2");
       deleteBtn.setAttribute("aria-label", "Delete group");
       deleteBtn.addEventListener("click", (evt) => {
         evt.stopPropagation();
@@ -5708,7 +6023,7 @@ var WorkspaceNavigatorView = class extends import_obsidian6.ItemView {
     const isWsCollapsed = this.collapsedWorkspaces.has(workspaceName);
     if (openFiles.length > 0) {
       const chevron = item.createSpan("wn-sidebar-ws-chevron");
-      (0, import_obsidian6.setIcon)(chevron, isWsCollapsed ? "chevron-right" : "chevron-down");
+      (0, import_obsidian7.setIcon)(chevron, isWsCollapsed ? "chevron-right" : "chevron-down");
       chevron.addEventListener("click", (evt) => {
         evt.stopPropagation();
         this.toggleWorkspaceFiles(workspaceName);
@@ -5716,16 +6031,16 @@ var WorkspaceNavigatorView = class extends import_obsidian6.ItemView {
     } else {
       item.createSpan("wn-sidebar-ws-chevron-spacer");
     }
-    const iconSpan = item.createSpan("wn-sidebar-item-icon");
+    const iconSpan2 = item.createSpan("wn-sidebar-item-icon");
     const wsIcon = workspaceManager.getWorkspaceIcon(workspaceName);
     if (wsIcon) {
-      (0, import_obsidian6.setIcon)(iconSpan, wsIcon);
+      (0, import_obsidian7.setIcon)(iconSpan2, wsIcon);
       const iconColor = workspaceManager.getWorkspaceIconColor(workspaceName);
       if (iconColor)
-        iconSpan.style.color = iconColor;
+        iconSpan2.style.color = iconColor;
     } else {
-      (0, import_obsidian6.setIcon)(iconSpan, "layout-dashboard");
-      iconSpan.addClass("is-default");
+      (0, import_obsidian7.setIcon)(iconSpan2, "layout-dashboard");
+      iconSpan2.addClass("is-default");
     }
     const nameSpan = item.createSpan("wn-sidebar-item-name");
     nameSpan.textContent = workspaceName;
@@ -5738,7 +6053,7 @@ var WorkspaceNavigatorView = class extends import_obsidian6.ItemView {
       nameSpan.style.fontStyle = "italic";
     if (isActive) {
       const activeCheck = item.createSpan("wn-sidebar-active-check");
-      (0, import_obsidian6.setIcon)(activeCheck, "check");
+      (0, import_obsidian7.setIcon)(activeCheck, "check");
       activeCheck.setAttribute("aria-label", "Current workspace");
     }
     if (openFiles.length > 0) {
@@ -5747,14 +6062,14 @@ var WorkspaceNavigatorView = class extends import_obsidian6.ItemView {
     }
     const actionsContainer = item.createDiv("wn-sidebar-item-actions");
     const editBtn = actionsContainer.createEl("button", { cls: "wn-sidebar-item-btn" });
-    (0, import_obsidian6.setIcon)(editBtn, "pencil");
+    (0, import_obsidian7.setIcon)(editBtn, "pencil");
     editBtn.setAttribute("aria-label", "Edit workspace");
     editBtn.addEventListener("click", (evt) => {
       evt.stopPropagation();
       this.editWorkspace(workspaceName);
     });
     const deleteBtn = actionsContainer.createEl("button", { cls: "wn-sidebar-item-btn wn-sidebar-delete-btn" });
-    (0, import_obsidian6.setIcon)(deleteBtn, "trash-2");
+    (0, import_obsidian7.setIcon)(deleteBtn, "trash-2");
     deleteBtn.setAttribute("aria-label", "Delete workspace");
     deleteBtn.addEventListener("click", (evt) => {
       evt.stopPropagation();
@@ -5805,8 +6120,8 @@ var WorkspaceNavigatorView = class extends import_obsidian6.ItemView {
     fileItem.addEventListener("dragleave", (evt) => {
       fileItem.removeClass("drop-above", "drop-below");
     });
-    const iconSpan = fileItem.createSpan("wn-sidebar-file-icon");
-    (0, import_obsidian6.setIcon)(iconSpan, "file-text");
+    const iconSpan2 = fileItem.createSpan("wn-sidebar-file-icon");
+    (0, import_obsidian7.setIcon)(iconSpan2, "file-text");
     const nameSpan = fileItem.createSpan("wn-sidebar-file-name");
     nameSpan.textContent = baseName;
     nameSpan.setAttribute("aria-label", filePath);
@@ -5814,7 +6129,7 @@ var WorkspaceNavigatorView = class extends import_obsidian6.ItemView {
     if (otherWorkspaces.length > 0) {
       const dupIndicator = fileItem.createSpan("wn-sidebar-file-dup");
       if (otherWorkspaces.length === 1) {
-        (0, import_obsidian6.setIcon)(dupIndicator, "layers");
+        (0, import_obsidian7.setIcon)(dupIndicator, "layers");
       } else {
         dupIndicator.textContent = `${otherWorkspaces.length + 1}`;
       }
@@ -5874,7 +6189,7 @@ var WorkspaceNavigatorView = class extends import_obsidian6.ItemView {
     }
   }
   showFileContextMenu(evt, filePath, workspaceName) {
-    const menu = new import_obsidian6.Menu();
+    const menu = new import_obsidian7.Menu();
     const workspaceManager = this.plugin.getWorkspaceManager();
     const fileName = filePath.split("/").pop() || filePath;
     menu.addItem((item) => {
@@ -5963,7 +6278,7 @@ var WorkspaceNavigatorView = class extends import_obsidian6.ItemView {
   // Context Menus
   // ─────────────────────────────────────────────────────────────────
   showGroupContextMenu(evt, groupName) {
-    const menu = new import_obsidian6.Menu();
+    const menu = new import_obsidian7.Menu();
     const isNoGroup = groupName === NO_GROUP_KEY2;
     menu.addItem((item) => {
       item.setTitle(isNoGroup ? "Edit ungrouped style" : "Edit group").setIcon("pencil").onClick(() => this.editGroup(groupName));
@@ -5980,7 +6295,7 @@ var WorkspaceNavigatorView = class extends import_obsidian6.ItemView {
     menu.showAtMouseEvent(evt);
   }
   showWorkspaceContextMenu(evt, workspaceName) {
-    const menu = new import_obsidian6.Menu();
+    const menu = new import_obsidian7.Menu();
     const workspaceManager = this.plugin.getWorkspaceManager();
     const isActive = workspaceName === workspaceManager.getActiveWorkspace();
     if (!isActive) {
@@ -6503,7 +6818,7 @@ var WorkspaceNavigatorView = class extends import_obsidian6.ItemView {
 };
 
 // src/http-api.ts
-var import_obsidian7 = require("obsidian");
+var import_obsidian8 = require("obsidian");
 var WnApiServer = class {
   constructor(plugin) {
     this.server = null;
@@ -6515,7 +6830,7 @@ var WnApiServer = class {
   start() {
     if (this.server)
       return;
-    if (!import_obsidian7.Platform.isDesktopApp)
+    if (!import_obsidian8.Platform.isDesktopApp)
       return;
     if (!this.plugin.settings.apiEnabled)
       return;
@@ -6662,7 +6977,7 @@ var WnApiServer = class {
 };
 
 // src/main.ts
-var WorkspaceNavigator = class extends import_obsidian8.Plugin {
+var WorkspaceNavigator = class extends import_obsidian9.Plugin {
   constructor() {
     super(...arguments);
     this.statusBarItem = null;
@@ -6867,7 +7182,7 @@ var WorkspaceNavigator = class extends import_obsidian8.Plugin {
    * Write backup file to specified path
    */
   async writeBackup(data) {
-    if (!import_obsidian8.Platform.isDesktopApp) {
+    if (!import_obsidian9.Platform.isDesktopApp) {
       return;
     }
     try {
@@ -7271,7 +7586,7 @@ ${JSON.stringify(layout, null, 2)}
   registerFileMenu() {
     this.registerEvent(
       this.app.workspace.on("file-menu", (menu, file, _source, leaf) => {
-        if (!(file instanceof import_obsidian8.TFile))
+        if (!(file instanceof import_obsidian9.TFile))
           return;
         const activeWorkspace = this.workspaceManager.getActiveWorkspace();
         const otherWorkspaces = this.workspaceManager.getWorkspaceNames().filter((name) => name !== activeWorkspace);
@@ -7610,7 +7925,7 @@ ${JSON.stringify(layout, null, 2)}
    */
   async sendFileToWorkspace(targetWorkspace, filePath, leaf, andSwitch) {
     var _a, _b;
-    if (!(this.app.vault.getAbstractFileByPath(filePath) instanceof import_obsidian8.TFile)) {
+    if (!(this.app.vault.getAbstractFileByPath(filePath) instanceof import_obsidian9.TFile)) {
       notify(`File not found: ${filePath}`, "error");
       return;
     }
@@ -7736,8 +8051,8 @@ ${JSON.stringify(layout, null, 2)}
     if (!this.statusBarItem) {
       this.statusBarItem = this.addStatusBarItem();
       this.statusBarItem.addClass("wn-status");
-      const icon = this.statusBarItem.createSpan("wn-status-icon");
-      (0, import_obsidian8.setIcon)(icon, "layout-template");
+      const icon2 = this.statusBarItem.createSpan("wn-status-icon");
+      (0, import_obsidian9.setIcon)(icon2, "layout-template");
       this.statusBarItem.createSpan("wn-status-text");
       this.statusBarItem.addEventListener("click", async (evt) => {
         if (evt.shiftKey) {
@@ -7763,7 +8078,7 @@ ${JSON.stringify(layout, null, 2)}
       const resolvedIcon = workspaceIcon || groupIcon;
       if (resolvedIcon) {
         iconEl.style.display = "";
-        (0, import_obsidian8.setIcon)(iconEl, resolvedIcon);
+        (0, import_obsidian9.setIcon)(iconEl, resolvedIcon);
         const workspaceColor = workspaceName ? this.workspaceManager.getWorkspaceIconColor(workspaceName) : null;
         const groupColor = group ? this.workspaceManager.getGroupIconColor(group) : null;
         const resolvedColor = workspaceIcon ? workspaceColor : groupColor;
@@ -7811,7 +8126,7 @@ ${JSON.stringify(layout, null, 2)}
         if (otherWorkspaces.length > 1) {
           indicator.textContent = otherWorkspaces.length.toString();
         } else {
-          (0, import_obsidian8.setIcon)(indicator, "layers");
+          (0, import_obsidian9.setIcon)(indicator, "layers");
         }
         indicator.removeAttribute("title");
         indicator.setAttribute("aria-label", `Also open in: ${otherWorkspaces.join(", ")}`);

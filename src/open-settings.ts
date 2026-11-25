@@ -27,6 +27,5 @@ export function openPluginSettings(app: App, pluginId: string): boolean {
 	}
 }
 
-/** The Nerd Font gear, written as an escape, and its plain-text fallback. */
-export const GEAR_GLYPH = '\uf013';
-export const GEAR_FALLBACK = 'cfg';
+/** The gear: Nerd Font glyph, Obsidian's own icon when the glyph switch is off, then text. Structurally an IconDef (./icon). */
+export const GEAR_ICON = { glyph: '\uf013', lucide: ['settings'], text: 'cfg' } as const;

@@ -47,7 +47,7 @@ export class ConfirmationModal extends Modal {
 			// destructive action, per the UI rulebook's confirmation contract)
 			const btnSubmit = buttonsEl.createEl('button', {
 				text: cta,
-				cls:  'mod-warning',
+				cls:  'mod-warning mod-destructive',  // Obsidian 1.15 marks a danger button mod-destructive; older builds, mod-warning
 				attr: { type: 'submit' }
 			});
 
@@ -111,7 +111,7 @@ export class TypedConfirmationModal extends Modal {
 
 			const btnSubmit = buttonsEl.createEl('button', {
 				text: cta,
-				cls:  'mod-warning',
+				cls:  'mod-warning mod-destructive',  // Obsidian 1.15 marks a danger button mod-destructive; older builds, mod-warning
 				attr: { type: 'submit' }
 			});
 			btnSubmit.disabled = true;

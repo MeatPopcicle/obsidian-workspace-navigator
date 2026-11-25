@@ -8,7 +8,8 @@ import { notify } from './notify';
 import WorkspaceNavigator from './main';
 import { WorkspaceStyleModal, WorkspaceStyleResult, GroupStylePickerModal } from './workspace-modal';
 import { leafFilePath } from './workspace-manager';
-import { openPluginSettings, GEAR_GLYPH, GEAR_FALLBACK } from './open-settings';
+import { openPluginSettings, GEAR_ICON } from './open-settings';
+import { iconSpan } from './icon';
 import { createConfirmationDialog } from './confirm-modal';
 
 // ───────────────────────────────────────────────────────────────────────────────
@@ -130,13 +131,9 @@ export class WorkspaceNavigatorView extends ItemView {
 
 		// Settings button
 		// Settings gear: the last header action (rulebook section 5). Nerd Font
-		// gear with a text fallback, per the "Nerd Font glyphs" setting.
-		const nerd = this.plugin.settings.nerdFontIcons;
+		// gear, or Obsidian's own icon when the "Nerd Font glyphs" setting is off.
 		const settingsBtn = actionsContainer.createEl('button', { cls: 'wn-sidebar-action-btn wn-settings-gear' });
-		settingsBtn.createSpan({
-			cls:  nerd ? 'wn-nf' : 'wn-glyph-fallback',
-			text: nerd ? GEAR_GLYPH : GEAR_FALLBACK,
-		}).setAttribute('aria-hidden', 'true');
+		iconSpan(settingsBtn, GEAR_ICON, this.plugin.settings.nerdFontIcons);
 		settingsBtn.setAttribute('aria-label', 'Settings');
 		settingsBtn.addEventListener('click', () => {
 			if (!openPluginSettings(this.app, this.plugin.manifest.id)) {
