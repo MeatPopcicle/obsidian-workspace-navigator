@@ -322,6 +322,10 @@ export class WorkspaceNavigatorSettingTab extends PluginSettingTab {
 				await save();
 				plugin.refreshSidebarView();
 			}, 'Emphasize the current workspace in the sidebar and switcher with an accent bar and tinted background. Leaves your custom name colors untouched; the checkmark shows regardless.'),
+			stSwitchLabeled('Transparent switcher modal', s.transparentModal, async (v) => {
+				s.transparentModal = v;
+				await save();
+			}, 'Make the switcher modal transparent and borderless, showing workspace cards floating over the editor.'),
 			stSwitchLabeled('Keyboard-shortcut hints in switcher', s.showInstructions, async (v) => {
 				s.showInstructions = v;
 				await save();
@@ -372,10 +376,14 @@ export class WorkspaceNavigatorSettingTab extends PluginSettingTab {
 			await save();
 			plugin.refreshSidebarView();
 		}, 'Add a button to the sidebar header that opens Style Settings.');
-		stField(appearance, 'Style Settings', [styleRow, styleShortcut], { full: true });
+		const styleShortcutModal = stSwitchLabeled('Show shortcut button in switcher', s.showStyleSettingsInModal, async (v) => {
+			s.showStyleSettingsInModal = v;
+			await save();
+		}, 'Add a button to the switcher modal that opens Style Settings.');
+		stField(appearance, 'Style Settings', [styleRow, styleShortcut, styleShortcutModal], { full: true });
 		if (!hasStyleSettings) {
 			styleBtn.disabled = true;
-			stDependents([styleShortcut], false);
+			stDependents([styleShortcut, styleShortcutModal], false);
 		}
 
 		// ── Import and backup (starts folded) ────────────────────────────
