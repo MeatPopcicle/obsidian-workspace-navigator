@@ -2391,6 +2391,12 @@ body.wn-hide-guides .wn-sidebar-file-item::before {
   flex-direction: column;
   gap: var(--wn-space-2);
 }
+/* A danger row's title is plain bold text. Some themes colour <strong>; the
+   row's red edge and its button already carry the warning. */
+.wn-set .wn-set-danger strong {
+  color: var(--text-normal);
+  font-weight: var(--font-semibold);
+}
 .wn-set-danger > .wn-set-item,
 .wn-set-danger > p.wn-set-desc {
   flex: 1 1 16em;
