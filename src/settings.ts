@@ -277,7 +277,8 @@ export class WorkspaceNavigatorSettingTab extends PluginSettingTab {
 				const row = pinRows.createDiv({ cls: 'wn-set-pin' });
 				const state = stLive('');
 				const say = (): void => {
-					state.set(pin.viewType === '' ? 'not set' : pinnableTypes.includes(pin.viewType) ? '' : 'not loaded');
+					const missing = pin.viewType !== '' && !pinnableTypes.includes(pin.viewType);
+					state.set(pin.viewType === '' ? 'not set' : missing ? 'not loaded' : '', missing ? 'warn' : false);
 				};
 				const options: Array<[string, string]> = [['', '(choose a view)'], ...pinnableTypes.map((t): [string, string] => [t, t])];
 				if (pin.viewType && !pinnableTypes.includes(pin.viewType)) options.push([pin.viewType, pin.viewType]);

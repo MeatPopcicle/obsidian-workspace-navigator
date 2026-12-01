@@ -198,8 +198,8 @@ export function stSlider(min: number, max: number, step: number, value: number, 
 
 export interface StLive {
   el: HTMLElement;
-  /** Say something. `fault` turns the line red: only for a real fault, never a default or an empty optional field. */
-  set(text: string, fault?: boolean): void;
+  /** Say something. `fault` turns the line red: only for a real fault, never a default or an empty optional field. `'warn'` turns it yellow: needs attention but still works (rule 4's colors, 2026-11-30). */
+  set(text: string, fault?: boolean | 'warn'): void;
 }
 
 /** A live line: what a field's current value does ("14 notes in this folder", "valid, matches INC0012345"). */
@@ -207,9 +207,10 @@ export function stLive(text = '…'): StLive {
   const el = createSpan({ cls: 'wn-set-live', text, attr: { 'aria-live': 'polite' } });
   return {
     el,
-    set(t: string, fault = false) {
+    set(t: string, fault: boolean | 'warn' = false) {
       el.setText(t);
-      el.toggleClass('is-fault', fault);
+      el.toggleClass('is-fault', fault === true);
+      el.toggleClass('is-warn', fault === 'warn');
     },
   };
 }

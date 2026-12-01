@@ -1953,6 +1953,10 @@ body.wn-hide-guides .wn-sidebar-file-item::before {
 .wn-set-live.is-fault {
   color: var(--text-error);
 }
+/* Needs attention but still works (rule 4's colors, 2026-11-30): a pinned view whose plugin is not loaded. */
+.wn-set-live.is-warn {
+  color: var(--text-warning);
+}
 /* A switch and, under it, its description. */
 .wn-set-item {
   display: flex;

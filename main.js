@@ -364,7 +364,8 @@ function stLive(text = "\u2026") {
     el,
     set(t, fault = false) {
       el.setText(t);
-      el.toggleClass("is-fault", fault);
+      el.toggleClass("is-fault", fault === true);
+      el.toggleClass("is-warn", fault === "warn");
     }
   };
 }
@@ -571,7 +572,8 @@ var WorkspaceNavigatorSettingTab = class extends import_obsidian4.PluginSettingT
         const row = pinRows.createDiv({ cls: "wn-set-pin" });
         const state = stLive("");
         const say = () => {
-          state.set(pin.viewType === "" ? "not set" : pinnableTypes.includes(pin.viewType) ? "" : "not loaded");
+          const missing = pin.viewType !== "" && !pinnableTypes.includes(pin.viewType);
+          state.set(pin.viewType === "" ? "not set" : missing ? "not loaded" : "", missing ? "warn" : false);
         };
         const options = [["", "(choose a view)"], ...pinnableTypes.map((t) => [t, t])];
         if (pin.viewType && !pinnableTypes.includes(pin.viewType))
