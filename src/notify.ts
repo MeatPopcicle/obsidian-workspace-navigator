@@ -52,7 +52,7 @@ export type NoticeKind = keyof typeof KINDS;
  * Dress a notice and return the element its text goes in.
  *
  * The icon is a sibling of the text, never a prefix character. A character in
- * the message cannot be coloured apart from the words, wraps with them on a
+ * the message cannot be colored apart from the words, wraps with them on a
  * narrow phone, and is copied when the text is.
  */
 function dress(notice: Notice, kind: NoticeKind): HTMLElement {
@@ -118,13 +118,13 @@ export function notifyList(
 export function notifyProgress(label: string) {
 	let current = label;
 	const notice = new Notice("", 0);
-	// Starts as its own kind, so a long wait does not wear the colour of a
+	// Starts as its own kind, so a long wait does not wear the color of a
 	// result it has not reached yet.
 	let text = dress(notice, "info");
 	text.setText(`${label}…`);
 	boxOf(notice).addClass("wn-notice-busy");
 
-	/** Re-dress on a verdict: the icon and the colour both change with it. */
+	/** Re-dress on a verdict: the icon and the color both change with it. */
 	const verdict = (kind: NoticeKind, message: string, hideAfter: number): void => {
 		boxOf(notice).removeClass("wn-notice-busy");
 		boxOf(notice).removeClass(KINDS.info.cls);

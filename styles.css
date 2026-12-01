@@ -1685,14 +1685,14 @@ body.wn-hide-guides .wn-sidebar-file-item::before {
 	font-size: 0.9em;
 }
 
-/* Progress: the phase in the reading colour, the count quieter beside it. */
+/* Progress: the phase in the reading color, the count quieter beside it. */
 .wn-root.wn-notice .wn-notice-count {
 	margin-left: var(--wn-space-1);
 	color: var(--text-muted);
 	font-variant-numeric: tabular-nums;
 }
 
-/* A verdict recolours the whole edge and the icon. Info keeps the accent. */
+/* A verdict recolors the whole edge and the icon. Info keeps the accent. */
 .wn-root.wn-notice.wn-notice-ok {
 	border-left-color: var(--color-green);
 }
@@ -1710,7 +1710,7 @@ body.wn-hide-guides .wn-sidebar-file-item::before {
 }
 
 /* Something to act on, not something that failed: amber and a triangle, so it
-   is told from an error by shape as well as by colour. */
+   is told from an error by shape as well as by color. */
 .wn-root.wn-notice.wn-notice-warn {
 	border-left-color: var(--color-yellow);
 }
@@ -1778,11 +1778,11 @@ body.wn-hide-guides .wn-sidebar-file-item::before {
 /* ---- settings: the tile grammar (UI rulebook rule 4, "The settings look").
    This block plus src/ui/settingsControls.ts is the liftable kit surface.
 
-   The settings page is Obsidian's and carries NO plugin colour (user ruling
+   The settings page is Obsidian's and carries NO plugin color (user ruling
    2026-11-24): one accent, the theme's --interactive-accent, on the on
    switch, the active segment, the slider, focus, a card's edge and the
    capture badge. Red (--text-error) marks danger or a real fault and nothing
-   else. The Colours setting does not reach this page. ---- */
+   else. The Colors setting does not reach this page. ---- */
 /* Fill the settings pane: full-width section rules, cards, and strips are
    the anchoring structure; only prose keeps a readable measure. The page is
    its own container, so the grid can drop to one column in a narrow pane. */
@@ -2392,7 +2392,7 @@ body.wn-hide-guides .wn-sidebar-file-item::before {
   flex-direction: column;
   gap: var(--wn-space-2);
 }
-/* A danger row's title is plain bold text. Some themes colour <strong>; the
+/* A danger row's title is plain bold text. Some themes color <strong>; the
    row's red edge and its button already carry the warning. */
 .wn-set .wn-set-danger strong {
   color: var(--text-normal);
