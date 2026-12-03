@@ -2410,12 +2410,46 @@ body.wn-hide-guides .wn-sidebar-file-item::before {
 
 /* ---- Groups found from folders (src/found-groups.ts) ---- */
 
-/* A subgroup sits one step in from its parent, header and rows alike. */
-.wn-group-header-card.is-sub,
-.wn-suggestion-item.in-group.is-sub {
-	margin-left: var(--size-4-6) !important;
+/* Switcher: a subgroup lives inside its parent's card. Its header and rows
+   have no gap and no card of their own, only a step in. */
+.wn-root.wn-switcher-modal .wn-group-header-card.is-sub {
+	margin: 0 !important;
+	border-radius: 0;
+	border-top: 1px solid var(--background-modifier-border);
+	border-bottom: none;
+	background-color: var(--background-secondary);
+	padding-left: calc(var(--wn-space-3) + var(--size-4-5));
 }
 
+.wn-root.wn-switcher-modal .wn-suggestion-item.in-group.is-sub {
+	padding-left: calc(var(--wn-row-inset-left) + var(--size-4-5));
+}
+
+/* The last line of a card closes it, whatever kind of line it is. */
+.wn-root.wn-switcher-modal .wn-group-header-card.is-sub.in-group-last {
+	border-bottom: 1px solid var(--background-modifier-border);
+	border-radius: 0 0 6px 6px;
+	margin-bottom: var(--size-4-1) !important;
+}
+
+/* A not-created group whose card goes on below it (it has subgroups). */
+.wn-root.wn-switcher-modal .wn-group-header-card.is-standalone.has-body {
+	border-radius: var(--wn-radius-card) var(--wn-radius-card) 0 0;
+	border-bottom: none;
+}
+
+/* The folded line: "9 more not created: ...". */
+.wn-suggestion-item.is-more .wn-name-text,
+.wn-sidebar-group-header.is-more .wn-sidebar-group-name {
+	color: var(--text-faint);
+	font-size: var(--font-ui-smaller);
+}
+
+.wn-suggestion-item.is-more {
+	cursor: pointer;
+}
+
+/* Sidebar: subgroups one step in, under their parent. */
 .wn-sidebar-group.is-sub {
 	margin-left: var(--size-4-4);
 }

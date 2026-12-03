@@ -1,6 +1,6 @@
 import { App, WorkspaceLeaf } from 'obsidian';
 import { notify } from './notify';
-import { FOUND_PREFIX, FoundGroup, isFoundKey, matchHandMadeName } from './found-groups';
+import { FOUND_PREFIX, FoundGroup, isFoundKey } from './found-groups';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // WORKSPACE MANAGER - Standalone Implementation
@@ -166,9 +166,22 @@ export class WorkspaceManager {
 	// ───────────────────────────────────────────────────────────────────
 
 	/**
-	 * Get list of all workspace names
+	 * The workspaces of the current mode. While groups come from folders,
+	 * that is only the workspaces made in that mode (they carry
+	 * metadata.foundGroup); the hand-made ones are set aside whole, and come
+	 * back when the switch goes off. The reverse holds with the switch off.
+	 * (User ruling 2026-12-03: turning the switch on is a fresh start.)
 	 */
 	getWorkspaceNames(): string[] {
+		const wantFound = this.found !== null;
+		return this.getAllWorkspaceNames().filter(name =>
+			(this.storage.workspaces[name]?.metadata?.foundGroup !== undefined) === wantFound);
+	}
+
+	/**
+	 * Get list of all workspace names, both modes
+	 */
+	getAllWorkspaceNames(): string[] {
 		// Memoize the natural sort: this is called many times per sidebar/modal
 		// render (getGroups, getWorkspacesByGroup, the ordered getters), and the
 		// localeCompare sort is the hot cost. Recompute when invalidated OR when
@@ -277,23 +290,25 @@ export class WorkspaceManager {
 		return `${this.getGroupLabel(g.parent)} / ${g.label}`;
 	}
 
+	/** The keys of a found group's subgroups, in folder order. */
+	getSubgroups(key: string): string[] {
+		return (this.found ?? []).filter(g => g.parent === key).map(g => g.key);
+	}
+
 	/** The parent group's key for a found subgroup, else null. */
 	getGroupParent(key: string | null): string | null {
 		return (key ? this.foundByKey.get(key)?.parent : null) ?? null;
 	}
 
 	/**
-	 * Which found group a workspace sits in. A placement made by hand wins
-	 * ('' is "No Group, on purpose"). Without one, the workspace's hand-made
-	 * group name is matched against the found names, so workspaces start out
-	 * sorted the first time the switch goes on. That match is never saved.
+	 * Which found group a workspace sits in: the folder it was created for
+	 * or moved to ('' is "No Group"). A workspace whose folder is gone or
+	 * left out shows in "No Group" and keeps its saved path.
 	 */
 	private resolveFoundGroup(workspace: WorkspaceData | null): string | null {
 		if (!workspace || !this.found) return null;
 		const placed = workspace.metadata?.foundGroup;
-		if (placed !== undefined) return this.foundByPath.get(placed)?.key ?? null;
-		const handMade = workspace.metadata?.group;
-		return handMade ? matchHandMadeName(this.found, handMade) : null;
+		return placed ? this.foundByPath.get(placed)?.key ?? null : null;
 	}
 
 	/**
@@ -350,7 +365,8 @@ export class WorkspaceManager {
 		};
 		layout.active = leafId;
 		delete layout.lastOpenFiles;
-		this.storage.workspaces[name] = { layout, lastSaved: Date.now(), metadata: {} };
+		this.storage.workspaces[name] = { layout, lastSaved: Date.now(), metadata: { foundGroup: '' } };
+		this.invalidateNameCache();
 		this.logger.log(`Created empty workspace "${name}"`);
 		return true;
 	}
@@ -372,7 +388,7 @@ export class WorkspaceManager {
 		const groups = new Set<string>();
 
 		// Add groups that have workspaces assigned
-		for (const name of this.getWorkspaceNames()) {
+		for (const name of this.getAllWorkspaceNames()) {
 			const group = this.getWorkspace(name)?.metadata?.group || null;
 			if (group) {
 				groups.add(group);
@@ -1214,7 +1230,8 @@ export class WorkspaceManager {
 				layout: layout,
 				lastSaved: Date.now(),
 				folderExpandState: folderExpandState,
-				metadata: existingMetadata
+				// A workspace first saved while groups come from folders belongs to that mode.
+				metadata: isNewWorkspace && this.found ? { foundGroup: '' } : existingMetadata
 			};
 
 			// Set as active workspace

@@ -29,6 +29,8 @@ export class WorkspaceNavigatorView extends ItemView {
 	treeContainer:       HTMLElement;
 	headerEl:            HTMLElement;
 	collapsedGroups:     Set<string> = new Set();
+	// Found groups whose not-created subgroups were asked for (folded into one line otherwise)
+	shownEmptyGroups:    Set<string> = new Set();
 	collapsedWorkspaces: Set<string> = new Set();
 
 	// Drag state
@@ -228,11 +230,42 @@ export class WorkspaceNavigatorView extends ItemView {
 		if (addGroupBtn) addGroupBtn.style.display = workspaceManager.isFoundMode() ? 'none' : '';
 
 		for (const groupName of allGroups) {
-			// A collapsed found group takes its subgroups with it.
-			const parentGroup = workspaceManager.getGroupParent(groupName);
-			if (parentGroup && this.collapsedGroups.has(parentGroup)) continue;
+			// Found subgroups are drawn under their parent, below.
+			if (workspaceManager.getGroupParent(groupName)) continue;
 			const el = this.renderGroup(groupName, activeWorkspace, useManualOrder);
 			if (el) this.treeContainer.appendChild(el);
+			if (!el || this.collapsedGroups.has(groupName)) continue;
+
+			// Under a found group: its subgroups that have workspaces, then the
+			// ones with none, folded into one line until asked for (the same
+			// order and fold as the switcher).
+			const empty: string[] = [];
+			for (const sub of workspaceManager.getSubgroups(groupName)) {
+				if (workspaceManager.getWorkspacesByGroup(sub).length === 0) {
+					empty.push(sub);
+					continue;
+				}
+				const subEl = this.renderGroup(sub, activeWorkspace, useManualOrder);
+				if (subEl) this.treeContainer.appendChild(subEl);
+			}
+			if (empty.length > 1 && !this.shownEmptyGroups.has(groupName)) {
+				const more = this.treeContainer.createDiv('wn-sidebar-group is-sub');
+				const line = more.createDiv('wn-sidebar-group-header is-more');
+				const icon = line.createSpan('wn-sidebar-group-icon is-default');
+				setIcon(icon, 'plus');
+				const names = empty.map(sub => workspaceManager.getGroupLabel(sub));
+				line.createSpan({ cls: 'wn-sidebar-group-name', text: `${empty.length} more not created: ${names.slice(0, 3).join(', ')}${names.length > 3 ? ', ...' : ''}` });
+				line.setAttribute('aria-label', `Show the ${empty.length} subgroups of ${workspaceManager.getGroupLabel(groupName)} that have no workspace yet`);
+				line.addEventListener('click', () => {
+					this.shownEmptyGroups.add(groupName);
+					this.renderTree();
+				});
+			} else {
+				for (const sub of empty) {
+					const subEl = this.renderGroup(sub, activeWorkspace, useManualOrder);
+					if (subEl) this.treeContainer.appendChild(subEl);
+				}
+			}
 		}
 
 		// If no groups at all, still show ungrouped workspaces

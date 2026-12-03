@@ -94,25 +94,3 @@ export function findGroups(top: readonly TopFolder[], leftOut: readonly string[]
 	}
 	return out;
 }
-
-/**
- * Where a hand-made group name lands among the found groups, so workspaces start out sorted when the switch first goes on.
- * "Personal" matches the top-level group shown as Personal; "Personal - Finances" matches its subgroup. Returns a key or null.
- */
-export function matchHandMadeName(found: readonly FoundGroup[], name: string): string | null {
-	const want = name.trim().toLowerCase();
-	if (!want) return null;
-	const byKey = new Map(found.map((g) => [g.key, g]));
-	for (const g of found) {
-		if (g.parent === null) {
-			if (g.label.toLowerCase() === want) return g.key;
-			continue;
-		}
-		const parent = byKey.get(g.parent);
-		if (!parent) continue;
-		const p = parent.label.toLowerCase();
-		const c = g.label.toLowerCase();
-		if (want === `${p} - ${c}` || want === `${p}/${c}` || want === `${p} / ${c}`) return g.key;
-	}
-	return null;
-}

@@ -719,6 +719,12 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 	workspaces:         string[];
 	popper:             PopperInstance | null = null;
 	private lastRenderedGroup: string | null | undefined = undefined;
+	// Folder mode (see getFoundItems): the last item of each card, the first
+	// item of each card that has more under it, and the groups whose
+	// not-created subgroups were asked for.
+	private cardLast    = new Set<string>();
+	private cardHasBody = new Set<string>();
+	private shownEmpty  = new Set<string>();
 	private draggedWorkspace: string | null = null;
 	private draggedGroup:     string | null = null;
 	private draggedElement:   HTMLElement | null = null;
@@ -872,6 +878,15 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 		// (or Enter on a heading) through normal selection collapsed the group
 		// and then closed the switcher. Found live by the CDP suite.
 		const item = value?.item ?? '';
+		// The folded not-created line opens in place too.
+		const more = this.isMorePlaceholder(item);
+		if (more) {
+			this.shownEmpty.add(more);
+			this.lastRenderedGroup = undefined;
+			refreshSuggestions(this);
+			this.createActionButtons();
+			return;
+		}
 		const group = this.isCollapsedGroupPlaceholder(item) ?? this.isEmptyGroupPlaceholder(item);
 		if (group) {
 			void this.onGroupToggleCollapse(group);
@@ -1405,6 +1420,7 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 
 	getItems(): string[] {
 		const workspaceManager = this.plugin.getWorkspaceManager();
+		if (workspaceManager.isFoundMode()) return this.getFoundItems();
 		const useManualOrder   = this.plugin.settings.manualSortOrder;
 		const allGroups        = workspaceManager.getAllGroupsOrdered(useManualOrder);
 		const hasNamedGroups   = workspaceManager.getGroups().length > 0;
@@ -1413,10 +1429,6 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 		// Add workspaces by group (including '\x00nogroup' for ungrouped)
 		for (const group of allGroups) {
 			const isNoGroup = group === '\x00nogroup';
-
-			// A collapsed found group takes its subgroups with it.
-			const parentGroup = workspaceManager.getGroupParent(group);
-			if (parentGroup && workspaceManager.isGroupCollapsed(parentGroup)) continue;
 
 			// Only show "No Group" header if there are named groups
 			if (isNoGroup && !hasNamedGroups) {
@@ -1436,8 +1448,7 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 
 				if (workspaces.length === 0 && !isNoGroup) {
 					// Empty named group - add placeholder so header is shown
-					// A found group with no workspace yet gets a row that creates one.
-					result.push(workspaceManager.isFoundGroup(group) ? `\x00create:${group}` : `\x00empty:${group}`);
+					result.push(`\x00empty:${group}`);
 				} else {
 					result.push(...workspaces);
 				}
@@ -1445,6 +1456,67 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 		}
 
 		return result;
+	}
+
+	/**
+	 * The list while groups come from folders: one card per top-level group.
+	 * Inside it come the group's own workspaces, then each subgroup that has
+	 * workspaces, then the subgroups with none, folded into one line until
+	 * asked for or until something is typed in the search box. (User rulings
+	 * 2026-12-03: subgroups live inside their group, not beside it; fold the
+	 * not-created ones.)
+	 */
+	private getFoundItems(): string[] {
+		const manager   = this.plugin.getWorkspaceManager();
+		const manual    = this.plugin.settings.manualSortOrder;
+		const searching = (this.inputEl?.value ?? '').trim().length > 0;
+		const result: string[] = [];
+		this.cardLast.clear();
+		this.cardHasBody.clear();
+
+		for (const group of manager.getAllGroupsOrdered(manual)) {
+			if (manager.getGroupParent(group)) continue;  // drawn inside the parent's card
+			const start = result.length;
+
+			if (group === '\x00nogroup') {
+				result.push(...manager.getWorkspacesByGroupOrdered(null, manual));
+			} else if (manager.isGroupCollapsed(group)) {
+				result.push(`\x00collapsed:${group}`);
+			} else {
+				const own = manager.getWorkspacesByGroupOrdered(group, manual);
+				if (own.length === 0) result.push(`\x00create:${group}`);
+				else result.push(...own);
+
+				const empty: string[] = [];
+				for (const sub of manager.getSubgroups(group)) {
+					const workspaces = manager.getWorkspacesByGroupOrdered(sub, manual);
+					if (workspaces.length === 0) empty.push(sub);
+					else if (manager.isGroupCollapsed(sub)) result.push(`\x00collapsed:${sub}`);
+					else result.push(...workspaces);
+				}
+				if (empty.length > 1 && !searching && !this.shownEmpty.has(group)) {
+					result.push(`\x00more:${group}`);
+				} else {
+					for (const sub of empty) result.push(`\x00create:${sub}`);
+				}
+			}
+
+			if (result.length > start) {
+				this.cardLast.add(result[result.length - 1]);
+				if (result.length - start > 1) this.cardHasBody.add(result[start]);
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * Check if an item is the one line that stands for a group's subgroups with no workspace yet
+	 */
+	private isMorePlaceholder(item: string): string | null {
+		if (item.startsWith('\x00more:')) {
+			return item.substring('\x00more:'.length);
+		}
+		return null;
 	}
 
 	/**
@@ -1496,6 +1568,9 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 		if (createGroup) {
 			return this.plugin.getWorkspaceManager().getGroupLabel(createGroup);
 		}
+		if (this.isMorePlaceholder(workspace)) {
+			return 'not created';
+		}
 		return workspace;
 	}
 
@@ -1514,6 +1589,7 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 			el.empty();
 			el.addClass('wn-group-header', 'is-collapsed');
 			this.renderGroupHeaderElement(el, collapsedGroup, true);
+			if (workspaceManager.getGroupParent(collapsedGroup) && this.cardLast.has(item.item)) el.addClass('in-group-last');
 			return;
 		}
 
@@ -1532,6 +1608,22 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 			return;
 		}
 
+		// The folded line for a group's subgroups with no workspace yet.
+		const moreGroup = this.isMorePlaceholder(item.item);
+		if (moreGroup) {
+			const empty = workspaceManager.getSubgroups(moreGroup)
+				.filter(sub => workspaceManager.getWorkspacesByGroup(sub).length === 0)
+				.map(sub => workspaceManager.getGroupLabel(sub));
+			el.empty();
+			el.addClass('wn-suggestion-item', 'in-group', 'is-sub', 'is-more');
+			if (this.cardLast.has(item.item)) el.addClass('in-group-last');
+			const iconSpan = el.createSpan('wn-icon-column is-default');
+			setIcon(iconSpan, 'plus');
+			el.createSpan({ cls: 'wn-name-text', text: `${empty.length} more not created: ${empty.slice(0, 3).join(', ')}${empty.length > 3 ? ', ...' : ''}` });
+			el.setAttribute('aria-label', `Show the ${empty.length} subgroups of ${workspaceManager.getGroupLabel(moreGroup)} that have no workspace yet`);
+			return;
+		}
+
 		// A found group with no workspace yet: its header is the whole row
 		// and says "not created". Choosing it creates the workspace and
 		// switches to it. One line per group: a header plus a row of the same
@@ -1543,6 +1635,8 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 			el.addClass('wn-group-header', 'is-uncreated');
 			this.renderGroupHeaderElement(el, createGroup, false, true);
 			el.createSpan({ cls: 'wn-uncreated-tag', text: 'not created' });
+			if (this.cardHasBody.has(item.item)) el.addClass('has-body');
+			if (workspaceManager.getGroupParent(createGroup) && this.cardLast.has(item.item)) el.addClass('in-group-last');
 			el.setAttribute('aria-label', `Create a workspace for ${workspaceManager.getGroupFullLabel(createGroup)} and switch to it`);
 			return;
 		}
@@ -1618,7 +1712,10 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 			// Check if this is the last workspace in the group (for card bottom styling)
 			const useManualOrder  = this.plugin.settings.manualSortOrder;
 			const groupWorkspaces = workspaceManager.getWorkspacesByGroupOrdered(currentGroup, useManualOrder);
-			const isLastInGroup   = groupWorkspaces[groupWorkspaces.length - 1] === workspaceName;
+			// In folder mode a card holds a group and its subgroups, so the card's last item closes it.
+			const isLastInGroup   = workspaceManager.isFoundMode()
+				? this.cardLast.has(workspaceName)
+				: groupWorkspaces[groupWorkspaces.length - 1] === workspaceName;
 			if (isLastInGroup) {
 				el.addClass('in-group-last');
 			}

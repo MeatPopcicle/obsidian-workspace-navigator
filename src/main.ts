@@ -407,7 +407,8 @@ export default class WorkspaceNavigator extends Plugin {
 					return;
 				}
 				const manager = this.workspaceManager;
-				const names = manager.getWorkspaceNames();
+				// Both modes: a pinned view belongs in every workspace, set aside or not.
+				const names = manager.getAllWorkspaceNames();
 				if (names.length === 0) {
 					notify('No workspaces to visit');
 					return;

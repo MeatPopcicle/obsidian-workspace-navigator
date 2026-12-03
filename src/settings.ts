@@ -258,6 +258,7 @@ export class WorkspaceNavigatorSettingTab extends PluginSettingTab {
 		// only the switch and the folders left out are.
 		const applyFound = (): void => {
 			plugin.refreshFoundGroups();
+			plugin.refreshWorkspaceCommands();
 			plugin.updateStatusBar();
 			plugin.refreshSidebarView();
 		};
@@ -290,7 +291,7 @@ export class WorkspaceNavigatorSettingTab extends PluginSettingTab {
 			stDependents([defaultGroupTile], !v);
 			applyFound();
 			await save();
-		}, 'A numbered folder at the top of the vault ("100 Personal") becomes a group, and a numbered folder directly inside it becomes a subgroup. A group with no workspace yet shows as not created, and one is made the first time you switch to it. Your hand-made groups are kept as they are and come back when this is off.');
+		}, 'A numbered folder at the top of the vault ("100 Personal") becomes a group, and a numbered folder directly inside it becomes a subgroup. This is a fresh start: your existing workspaces and groups are set aside, kept exactly as they are, and come back when this is off. A group with no workspace yet shows as not created, and one is made the first time you switch to it.');
 		stDependents([folderList], s.groupsFromFolders);
 		stDependents([defaultGroupTile], !s.groupsFromFolders);
 		stField(workspaces, 'Groups', [fromFolders, folderList], { full: true });
@@ -459,7 +460,7 @@ export class WorkspaceNavigatorSettingTab extends PluginSettingTab {
 		});
 		// The destructive variant stays beside the ordinary action, outlined in red.
 		importRow.createEl('button', { cls: 'wn-set-btn-warn', text: 'Import and overwrite', attr: { type: 'button' } }).addEventListener('click', () => {
-			const count = manager.getWorkspaceNames().length;
+			const count = manager.getAllWorkspaceNames().length;
 			createConfirmationDialog(this.app, {
 				title: 'Overwrite all workspaces?',
 				text:  `Delete all ${plural(count, 'existing workspace')} and replace them with the ones from the core plugin? This cannot be undone.`,
@@ -571,7 +572,7 @@ export class WorkspaceNavigatorSettingTab extends PluginSettingTab {
 		};
 
 		dangerRow('Reset all workspace styles.', 'Clear all icons, colors, and formatting from all workspaces.', 'Reset styles', () => {
-			const count = manager.getWorkspaceNames().length;
+			const count = manager.getAllWorkspaceNames().length;
 			createConfirmationDialog(this.app, {
 				title: 'Reset all styles?',
 				text:  `Remove the icons, colors and formatting from all ${plural(count, 'workspace')}? This cannot be undone.`,
@@ -586,7 +587,7 @@ export class WorkspaceNavigatorSettingTab extends PluginSettingTab {
 		});
 
 		dangerRow('Delete all workspaces.', 'Remove every workspace and group. The plugin returns to a fresh, empty state. Settings are kept.', 'Delete all', () => {
-			const count = manager.getWorkspaceNames().length;
+			const count = manager.getAllWorkspaceNames().length;
 			const groupCount = manager.getHandMadeGroups().length;
 			createTypedConfirmationDialog(this.app, {
 				title:        'Delete all workspaces?',
