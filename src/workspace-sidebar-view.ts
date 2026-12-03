@@ -223,7 +223,14 @@ export class WorkspaceNavigatorView extends ItemView {
 		const allGroups = workspaceManager.getAllGroupsOrdered(useManualOrder);
 
 		// Render each group
+		// Found groups come from folders, so there is no group to add by hand.
+		const addGroupBtn = this.containerEl.querySelector('.wn-sidebar-action-btn[aria-label="Create new group"]') as HTMLElement | null;
+		if (addGroupBtn) addGroupBtn.style.display = workspaceManager.isFoundMode() ? 'none' : '';
+
 		for (const groupName of allGroups) {
+			// A collapsed found group takes its subgroups with it.
+			const parentGroup = workspaceManager.getGroupParent(groupName);
+			if (parentGroup && this.collapsedGroups.has(parentGroup)) continue;
 			const el = this.renderGroup(groupName, activeWorkspace, useManualOrder);
 			if (el) this.treeContainer.appendChild(el);
 		}
@@ -282,7 +289,13 @@ export class WorkspaceNavigatorView extends ItemView {
 	renderGroup(groupName: string, activeWorkspace: string | null, useManualOrder: boolean): HTMLElement | null {
 		const workspaceManager = this.plugin.getWorkspaceManager();
 		const isNoGroup        = groupName === NO_GROUP_KEY;
-		const displayName      = isNoGroup ? 'No Group' : groupName;
+		const displayName      = workspaceManager.getGroupLabel(groupName);
+		// Found groups (see found-groups.ts) are named and ordered by their
+		// folders: no rename, no delete, no reordering.
+		const isFound          = workspaceManager.isFoundGroup(groupName);
+		// A found group with no workspace yet: its header says "not created"
+		// and a click on it creates the workspace and switches to it.
+		let isUncreated        = false;
 		const isCollapsed      = this.collapsedGroups.has(groupName);
 
 		// Get workspaces in this group
@@ -293,9 +306,11 @@ export class WorkspaceNavigatorView extends ItemView {
 		// Show empty named groups (they're explicitly created by the user)
 		// Only skip empty "No Group" if there are no ungrouped workspaces
 		if (workspaces.length === 0 && isNoGroup) return null;
+		isUncreated = isFound && workspaces.length === 0;
 
 		// Group container (detached; caller inserts it)
 		const groupContainer = createDiv('wn-sidebar-group');
+		if (workspaceManager.getGroupParent(groupName)) groupContainer.addClass('is-sub');
 		groupContainer.dataset.groupName = groupName;
 
 		// Group header
@@ -303,7 +318,7 @@ export class WorkspaceNavigatorView extends ItemView {
 		groupHeader.dataset.groupName = groupName;
 
 		// Make draggable if manual order
-		if (useManualOrder && !isNoGroup) {
+		if (useManualOrder && !isNoGroup && !isFound) {
 			groupHeader.draggable = true;
 			groupHeader.addEventListener('dragstart', (evt) => this.onGroupDragStart(evt, groupName));
 			groupHeader.addEventListener('dragend', () => this.onDragEnd());
@@ -352,6 +367,12 @@ export class WorkspaceNavigatorView extends ItemView {
 			countBadge.textContent = `(${workspaces.length})`;
 		}
 
+		if (isUncreated) {
+			groupHeader.addClass('is-uncreated');
+			groupHeader.createSpan({ cls: 'wn-uncreated-tag', text: 'not created' });
+			groupHeader.setAttribute('aria-label', `Create a workspace for ${workspaceManager.getGroupFullLabel(groupName)} and switch to it`);
+		}
+
 		// Action buttons container
 		const actionsContainer = groupHeader.createDiv('wn-sidebar-group-actions');
 
@@ -364,8 +385,8 @@ export class WorkspaceNavigatorView extends ItemView {
 			this.editGroup(groupName);
 		});
 
-		// Delete button (trash) - only for named groups
-		if (!isNoGroup) {
+		// Delete button (trash) - only for hand-made named groups
+		if (!isNoGroup && !isFound) {
 			const deleteBtn = actionsContainer.createEl('button', { cls: 'wn-sidebar-item-btn wn-sidebar-delete-btn' });
 			setIcon(deleteBtn, 'trash-2');
 			deleteBtn.setAttribute('aria-label', 'Delete group');
@@ -381,8 +402,11 @@ export class WorkspaceNavigatorView extends ItemView {
 			this.showGroupContextMenu(evt, groupName);
 		});
 
-		// Click to toggle
-		groupHeader.addEventListener('click', () => this.toggleGroup(groupName));
+		// Click to toggle, or to create the workspace of a found group that has none
+		groupHeader.addEventListener('click', () => {
+			if (isUncreated) void this.plugin.createWorkspaceForGroup(groupName);
+			else this.toggleGroup(groupName);
+		});
 
 		// Workspaces container (collapsible)
 		if (!isCollapsed) {
@@ -782,7 +806,9 @@ export class WorkspaceNavigatorView extends ItemView {
 			this.collapsedGroups.add(groupName);
 		}
 		// Incremental: re-render only this group's subtree, not the whole tree.
-		this.rerenderGroup(groupName);
+		// A found group's subgroups are separate elements, so there the tree is redrawn.
+		if (this.plugin.getWorkspaceManager().isFoundMode()) this.renderTree();
+		else this.rerenderGroup(groupName);
 
 		// Update expand/collapse button in header
 		const btn = this.containerEl.querySelector('.wn-sidebar-action-btn:nth-child(3)') as HTMLElement;
@@ -804,7 +830,7 @@ export class WorkspaceNavigatorView extends ItemView {
 				.onClick(() => this.editGroup(groupName));
 		});
 
-		if (!isNoGroup) {
+		if (!isNoGroup && !this.plugin.getWorkspaceManager().isFoundGroup(groupName)) {
 			// Rename group (inline)
 			menu.addItem((item) => {
 				item.setTitle('Rename')
@@ -904,7 +930,7 @@ export class WorkspaceNavigatorView extends ItemView {
 
 			for (const group of groups) {
 				submenu.addItem((subItem: any) => {
-					subItem.setTitle(group)
+					subItem.setTitle(workspaceManager.getGroupFullLabel(group))
 						.onClick(async () => {
 							workspaceManager.moveWorkspaceToGroup(workspaceName, group);
 							await this.plugin.saveSettings();
@@ -1129,6 +1155,8 @@ export class WorkspaceNavigatorView extends ItemView {
 	}
 
 	renameGroupInline(groupName: string) {
+		// A found group is named by its folder.
+		if (this.plugin.getWorkspaceManager().isFoundGroup(groupName)) return;
 		const header = this.treeContainer.querySelector(
 			`.wn-sidebar-group-header[data-group-name="${CSS.escape(groupName)}"]`
 		) as HTMLElement;

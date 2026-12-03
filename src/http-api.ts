@@ -102,10 +102,10 @@ export class WnApiServer {
 						mruOrder: mgr.sortByMostRecentlyUsed(names),
 						workspaces: names.map((name) => ({
 							name,
-							group: mgr.getWorkspaceGroup(name),
+							group: ((g) => (g ? mgr.getGroupFullLabel(g) : null))(mgr.getWorkspaceGroup(name)),
 							lastUsedAt: mgr.getWorkspace(name)?.metadata?.lastUsedAt ?? null,
 						})),
-						groups: mgr.getGroups(),
+						groups: mgr.getGroups().map((g) => mgr.getGroupFullLabel(g)),
 					});
 					return;
 				}

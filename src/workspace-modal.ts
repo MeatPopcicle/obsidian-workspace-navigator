@@ -284,7 +284,7 @@ export class WorkspaceStyleModal extends Modal {
 			.addDropdown(dropdown => {
 				dropdown.addOption('', '(None)');
 				for (const group of existingGroups) {
-					dropdown.addOption(group, group);
+					dropdown.addOption(group, workspaceManager.getGroupFullLabel(group));
 				}
 				dropdown.setValue(groupValue || '');
 				dropdown.onChange(value => {
@@ -293,6 +293,8 @@ export class WorkspaceStyleModal extends Modal {
 			})
 			.addText(text => {
 				text.setPlaceholder('or new...');
+				// Found groups come from folders; none can be typed into being.
+				if (workspaceManager.isFoundMode()) text.inputEl.hide();
 				text.onChange(value => {
 					if (value.trim()) {
 						groupValue = value.trim();
@@ -431,13 +433,14 @@ export class GroupStylePickerModal extends Modal {
 		contentEl.addClass('wn-style-picker', 'wn-root');
 
 		const isNoGroup   = this.groupName === '\x00nogroup';
-		const displayName = isNoGroup ? 'No Group' : this.groupName;
+		const isFound     = this.plugin.getWorkspaceManager().isFoundGroup(this.groupName);
+		const displayName = this.plugin.getWorkspaceManager().getGroupLabel(this.groupName);
 		contentEl.createEl('h3', { text: isNoGroup ? 'Edit Ungrouped Style' : 'Edit Group' });
 
 		const workspaceManager = this.plugin.getWorkspaceManager();
 
 		// State
-		let renameValue     = isNoGroup ? '' : this.groupName;
+		let renameValue     = isNoGroup || isFound ? '' : this.groupName;
 		let iconValue       = workspaceManager.getGroupIcon(this.groupName) || '';
 		let iconColorValue  = workspaceManager.getGroupIconColor(this.groupName) || '';
 		let textColorValue  = workspaceManager.getGroupColor(this.groupName) || '';
@@ -486,7 +489,9 @@ export class GroupStylePickerModal extends Modal {
 		new Setting(generalCard)
 			.setName('Name')
 			.addText(text => {
-				text.setValue(isNoGroup ? '' : this.groupName);
+				text.setValue(isNoGroup ? '' : isFound ? displayName : this.groupName);
+				// A found group is named by its folder.
+				if (isFound) text.setDisabled(true);
 				text.setPlaceholder(isNoGroup ? 'Enter group name...' : '');
 				text.onChange(value => {
 					renameValue = value.trim();
@@ -554,7 +559,7 @@ export class GroupStylePickerModal extends Modal {
 			const isNoGroup = this.groupName === '\x00nogroup';
 			// For "No Group", if user enters a name, that becomes newName
 			// For named groups, newName is set only if changed
-			const hasNewName = isNoGroup
+			const hasNewName = isFound ? false : isNoGroup
 				? (renameValue && renameValue.length > 0)
 				: (renameValue !== this.groupName);
 
@@ -688,7 +693,7 @@ export class WorkspacePickerModal extends FuzzySuggestModal<string> {
 		const group = workspaceManager.getWorkspaceGroup(workspaceName);
 		if (group) {
 			const groupSpan = el.createSpan('wn-picker-group');
-			groupSpan.textContent = group;
+			groupSpan.textContent = workspaceManager.getGroupFullLabel(group);
 		}
 	}
 
@@ -958,7 +963,8 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 			evt.stopPropagation();
 			this.openNewGroupModal();
 		});
-		bottomActions.appendChild(addGroupBtn);
+		// Found groups come from folders, so there is no group to add by hand.
+		if (!this.plugin.getWorkspaceManager().isFoundMode()) bottomActions.appendChild(addGroupBtn);
 
 		// + Workspace button
 		const addWorkspaceBtn = document.createElement('button');
@@ -1278,7 +1284,7 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 					}
 					await this.plugin.saveSettings();
 
-					const groupDisplay = targetGroup || 'No Group';
+					const groupDisplay = workspaceManager.getGroupFullLabel(targetGroup);
 					notify(`Moved "${this.draggedWorkspace}" to ${groupDisplay}`, 'success');
 					moved = true;
 				} else if (useManualOrder && this.draggedWorkspace !== dropTarget.workspace) {
@@ -1304,7 +1310,7 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 						workspaceManager.moveWorkspaceToGroup(this.draggedWorkspace, targetGroup);
 						await this.plugin.saveSettings();
 
-						const groupDisplay = targetGroup || 'No Group';
+						const groupDisplay = workspaceManager.getGroupFullLabel(targetGroup);
 						notify(`Moved "${this.draggedWorkspace}" to ${groupDisplay}`, 'success');
 						moved = true;
 					}
@@ -1408,6 +1414,10 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 		for (const group of allGroups) {
 			const isNoGroup = group === '\x00nogroup';
 
+			// A collapsed found group takes its subgroups with it.
+			const parentGroup = workspaceManager.getGroupParent(group);
+			if (parentGroup && workspaceManager.isGroupCollapsed(parentGroup)) continue;
+
 			// Only show "No Group" header if there are named groups
 			if (isNoGroup && !hasNamedGroups) {
 				// No named groups, just add ungrouped workspaces without header
@@ -1426,7 +1436,8 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 
 				if (workspaces.length === 0 && !isNoGroup) {
 					// Empty named group - add placeholder so header is shown
-					result.push(`\x00empty:${group}`);
+					// A found group with no workspace yet gets a row that creates one.
+					result.push(workspaceManager.isFoundGroup(group) ? `\x00create:${group}` : `\x00empty:${group}`);
 				} else {
 					result.push(...workspaces);
 				}
@@ -1456,6 +1467,16 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 		return null;
 	}
 
+	/**
+	 * Check if an item stands for a found group's workspace that has not been created yet
+	 */
+	private isCreatePlaceholder(item: string): string | null {
+		if (item.startsWith('\x00create:')) {
+			return item.substring('\x00create:'.length);
+		}
+		return null;
+	}
+
 	// ─────────────────────────────────────────────────────────────────
 	// Get display text for workspace
 	// ─────────────────────────────────────────────────────────────────
@@ -1464,12 +1485,16 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 		// For collapsed group placeholders, return the group name for search
 		const collapsedGroup = this.isCollapsedGroupPlaceholder(workspace);
 		if (collapsedGroup) {
-			return collapsedGroup === '\x00nogroup' ? 'No Group' : collapsedGroup;
+			return this.plugin.getWorkspaceManager().getGroupLabel(collapsedGroup);
 		}
 		// For empty group placeholders, return the group name for search
 		const emptyGroup = this.isEmptyGroupPlaceholder(workspace);
 		if (emptyGroup) {
 			return emptyGroup;
+		}
+		const createGroup = this.isCreatePlaceholder(workspace);
+		if (createGroup) {
+			return this.plugin.getWorkspaceManager().getGroupLabel(createGroup);
 		}
 		return workspace;
 	}
@@ -1507,6 +1532,21 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 			return;
 		}
 
+		// A found group with no workspace yet: its header is the whole row
+		// and says "not created". Choosing it creates the workspace and
+		// switches to it. One line per group: a header plus a row of the same
+		// name doubled the list (seen live 2026-12-03).
+		const createGroup = this.isCreatePlaceholder(item.item);
+		if (createGroup) {
+			this.lastRenderedGroup = createGroup;
+			el.empty();
+			el.addClass('wn-group-header', 'is-uncreated');
+			this.renderGroupHeaderElement(el, createGroup, false, true);
+			el.createSpan({ cls: 'wn-uncreated-tag', text: 'not created' });
+			el.setAttribute('aria-label', `Create a workspace for ${workspaceManager.getGroupFullLabel(createGroup)} and switch to it`);
+			return;
+		}
+
 		// Normal workspace item
 		super.renderSuggestion(item, el);
 
@@ -1537,6 +1577,7 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 		// Add data attribute for rename functionality
 		el.dataset.workspaceName = workspaceName;
 		el.addClass('wn-suggestion-item');
+		if (workspaceManager.getGroupParent(currentGroup)) el.addClass('is-sub');
 
 		// Right-click triggers quick inline rename
 		// Intercept mousedown for right-click to prevent FuzzySuggestModal from handling it
@@ -1677,6 +1718,8 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 
 		if (!el) return;
 		evt.stopPropagation();
+		// A not-yet-created row has no workspace to rename.
+		if (el.hasClass('is-uncreated')) return;
 
 		const textSpan = el.querySelector('.wn-name-text') as HTMLElement;
 		if (!textSpan) return;
@@ -1789,7 +1832,8 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 			}
 		}
 
-		if (!workspaceName) return;
+		// Placeholder rows (group headings, not-yet-created workspaces) are not workspaces.
+		if (!workspaceName || workspaceName.startsWith('\x00')) return;
 
 		const doDelete = () => {
 			// Delete the workspace
@@ -1831,7 +1875,8 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 			}
 		}
 
-		if (!workspaceName) return;
+		// Placeholder rows (group headings, not-yet-created workspaces) are not workspaces.
+		if (!workspaceName || workspaceName.startsWith('\x00')) return;
 
 		// Generate a unique name for the duplicate
 		let newName = `${workspaceName} (copy)`;
@@ -1865,6 +1910,8 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 
 	onGroupRenameClick(header: HTMLElement, textSpan: HTMLElement, groupName: string): void {
 		const isNoGroup = groupName === '\x00nogroup';
+		// A found group is named by its folder.
+		if (this.plugin.getWorkspaceManager().isFoundGroup(groupName)) return;
 		const displayName = isNoGroup ? 'No Group' : groupName;
 
 		// Already editing? Cancel it
@@ -2087,7 +2134,7 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 			}
 
 			if (!isNoGroup || !result.newName) {
-				notify(`Updated "${finalGroupName === '\x00nogroup' ? 'No Group' : finalGroupName}"`);
+				notify(`Updated "${this.plugin.getWorkspaceManager().getGroupFullLabel(finalGroupName)}"`);
 			}
 		});
 		modal.open();
@@ -2100,7 +2147,7 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 	renderGroupHeaderElement(container: HTMLElement, groupName: string, isCollapsed: boolean, isEmpty = false): void {
 		const workspaceManager = this.plugin.getWorkspaceManager();
 		const isNoGroup    = groupName === '\x00nogroup';
-		const displayName  = isNoGroup ? 'No Group' : groupName;
+		const displayName  = workspaceManager.getGroupLabel(groupName);
 
 		const config: GroupHeaderConfig = {
 			groupName,
@@ -2317,6 +2364,13 @@ export class WorkspaceSwitcherModal extends FuzzySuggestModal<string> {
 		const emptyGroup = this.isEmptyGroupPlaceholder(workspace);
 		if (emptyGroup) {
 			await this.onGroupToggleCollapse(emptyGroup);
+			return;
+		}
+
+		// A found group's not-yet-created workspace: make it and switch.
+		const createGroup = this.isCreatePlaceholder(workspace);
+		if (createGroup) {
+			await this.plugin.createWorkspaceForGroup(createGroup);
 			return;
 		}
 

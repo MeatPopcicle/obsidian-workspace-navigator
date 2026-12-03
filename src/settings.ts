@@ -5,6 +5,7 @@
 import { App, PluginSettingTab } from 'obsidian';
 import { notify } from './notify';
 import WorkspaceNavigator from './main';
+import { findGroups } from './found-groups';
 import { createConfirmationDialog, createTypedConfirmationDialog } from './confirm-modal';
 import { IconDef, drawIcon } from './icon';
 import { StSection, stDanger, stDependents, stField, stGhost, stGrid, stIconButton, stLive, stSection, stSegmented, stSwitchLabeled, stText } from './settingsControls';
@@ -40,6 +41,9 @@ export interface WorkspaceNavigatorSettings {
 
 	// Workspace management
 	defaultGroup:                    string;
+	// Groups found from the vault's numbered folders (see found-groups.ts)
+	groupsFromFolders:               boolean;
+	foldersLeftOut:                  string[];
 
 	// Auto-save options
 	autoSaveOnSwitch:                boolean;
@@ -75,6 +79,8 @@ export const DEFAULT_SETTINGS: WorkspaceNavigatorSettings = {
 	showSearchBox:                   false,
 	transparentModal:                true,
 	defaultGroup:                    '',
+	groupsFromFolders:               false,
+	foldersLeftOut:                  [],
 	autoSaveOnSwitch:                true,
 	autoSaveOnLayoutChange:          true,
 	manualSortOrder:                 true,
@@ -223,7 +229,7 @@ export class WorkspaceNavigatorSettingTab extends PluginSettingTab {
 
 		// ── Workspaces ───────────────────────────────────────────────────
 		const workspaces = stGrid(section('workspaces', 'Workspaces', true, () =>
-			`${s.manualSortOrder ? 'manual' : 'alphabetical'} order` + (s.defaultGroup ? `, new ones go to ${s.defaultGroup}` : '')));
+			(s.groupsFromFolders ? 'groups from folders, ' : '') + `${s.manualSortOrder ? 'manual' : 'alphabetical'} order` + (!s.groupsFromFolders && s.defaultGroup ? `, new ones go to ${s.defaultGroup}` : '')));
 
 		stField(workspaces, 'Sort order',
 			stSegmented<'manual' | 'alpha'>([['manual', 'Manual'], ['alpha', 'Alphabetical']], s.manualSortOrder ? 'manual' : 'alpha', async (v) => {
@@ -232,19 +238,62 @@ export class WorkspaceNavigatorSettingTab extends PluginSettingTab {
 			}),
 			{ desc: 'Manual: drag workspaces to reorder within groups. Alphabetical: A-Z, 0-9.' });
 
-		const groups = manager.getGroups();
+		// Hand-made groups only: the default group is not used while groups come from folders.
+		const groups = manager.getHandMadeGroups();
 		// If the saved default points at a group that no longer exists, reset
 		// to (None) instead of silently assigning to a ghost group.
 		if (s.defaultGroup && !groups.includes(s.defaultGroup)) {
 			s.defaultGroup = '';
 			void plugin.saveSettings();
 		}
-		stField(workspaces, 'Default group for new workspaces',
+		const defaultGroupTile = stField(workspaces, 'Default group for new workspaces',
 			stSelect([['', '(None)'], ...groups.map((g): [string, string] => [g, g])], s.defaultGroup, 'Default group for new workspaces', async (v) => {
 				s.defaultGroup = v;
 				await save();
 			}),
-			{ desc: 'Automatically assign new workspaces to this group.' });
+			{ desc: 'Automatically assign new workspaces to this group. Not used while groups come from folders.' });
+
+		// Groups found from folders: one switch, and under it the folders
+		// found, each with its own "use this" switch. Nothing found is saved;
+		// only the switch and the folders left out are.
+		const applyFound = (): void => {
+			plugin.refreshFoundGroups();
+			plugin.updateStatusBar();
+			plugin.refreshSidebarView();
+		};
+		const folderList = createDiv({ cls: 'wn-set-item wn-set-folders' });
+		const renderFolders = (): void => {
+			folderList.empty();
+			const all = findGroups(plugin.topFolders(), []);
+			const byKey = new Map(all.map((g) => [g.key, g]));
+			const out = new Set(s.foldersLeftOut);
+			if (all.length === 0) {
+				folderList.createEl('p', { cls: 'wn-set-desc', text: 'No numbered folders at the top of this vault.' });
+				return;
+			}
+			folderList.createEl('p', { cls: 'wn-set-desc', text: 'Folders to use. A folder switched off, and everything in it, is left out of the list.' });
+			for (const g of all) {
+				const parent = g.parent ? byKey.get(g.parent) : undefined;
+				if (parent && out.has(parent.path)) continue;
+				folderList.appendChild(stSwitchLabeled(parent ? `${parent.label} / ${g.label}` : g.label, !out.has(g.path), async (v) => {
+					s.foldersLeftOut = v ? s.foldersLeftOut.filter((p) => p !== g.path) : [...s.foldersLeftOut.filter((p) => p !== g.path), g.path];
+					applyFound();
+					await save();
+					renderFolders();
+				}));
+			}
+		};
+		renderFolders();
+		const fromFolders = stSwitchLabeled('Find groups from folders', s.groupsFromFolders, async (v) => {
+			s.groupsFromFolders = v;
+			stDependents([folderList], v);
+			stDependents([defaultGroupTile], !v);
+			applyFound();
+			await save();
+		}, 'A numbered folder at the top of the vault ("100 Personal") becomes a group, and a numbered folder directly inside it becomes a subgroup. A group with no workspace yet shows as not created, and one is made the first time you switch to it. Your hand-made groups are kept as they are and come back when this is off.');
+		stDependents([folderList], s.groupsFromFolders);
+		stDependents([defaultGroupTile], !s.groupsFromFolders);
+		stField(workspaces, 'Groups', [fromFolders, folderList], { full: true });
 
 		// ── Pinned sidebar views ─────────────────────────────────────────
 		const pinsBody = section('pins', 'Pinned sidebar views', true, () =>
@@ -538,7 +587,7 @@ export class WorkspaceNavigatorSettingTab extends PluginSettingTab {
 
 		dangerRow('Delete all workspaces.', 'Remove every workspace and group. The plugin returns to a fresh, empty state. Settings are kept.', 'Delete all', () => {
 			const count = manager.getWorkspaceNames().length;
-			const groupCount = manager.getGroups().length;
+			const groupCount = manager.getHandMadeGroups().length;
 			createTypedConfirmationDialog(this.app, {
 				title:        'Delete all workspaces?',
 				text:         `Delete all ${plural(count, 'workspace')} and ${plural(groupCount, 'group')}, with their styles? This cannot be undone.`,

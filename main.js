@@ -29,6 +29,82 @@ __export(main_exports, {
 module.exports = __toCommonJS(main_exports);
 var import_obsidian9 = require("obsidian");
 
+// src/found-groups.ts
+var FOUND_PREFIX = "folder:";
+var NUMBERED = /^(\d+)\s+(\S.*)$/;
+function foundKey(path) {
+  return FOUND_PREFIX + path;
+}
+function isFoundKey(key) {
+  return !!key && key.startsWith(FOUND_PREFIX);
+}
+function numbered(names) {
+  const out = [];
+  for (const name of names) {
+    const m = NUMBERED.exec(name);
+    if (m)
+      out.push({ name, number: parseInt(m[1], 10), bare: m[2].trim() });
+  }
+  out.sort((a, b) => a.number - b.number || a.name.localeCompare(b.name, void 0, { numeric: true, sensitivity: "base" }));
+  return out;
+}
+function labels(siblings) {
+  var _a, _b;
+  const seen = /* @__PURE__ */ new Map();
+  for (const s of siblings) {
+    const k = s.bare.toLowerCase();
+    seen.set(k, ((_a = seen.get(k)) != null ? _a : 0) + 1);
+  }
+  const out = /* @__PURE__ */ new Map();
+  for (const s of siblings)
+    out.set(s.name, ((_b = seen.get(s.bare.toLowerCase())) != null ? _b : 0) > 1 ? s.name : s.bare);
+  return out;
+}
+function findGroups(top2, leftOut = []) {
+  var _a, _b, _c, _d;
+  const skip = new Set(leftOut);
+  const byName = new Map(top2.map((t) => [t.name, t]));
+  const tops = numbered(top2.map((t) => t.name));
+  const topLabels = labels(tops);
+  const out = [];
+  for (const t of tops) {
+    if (skip.has(t.name))
+      continue;
+    const key = foundKey(t.name);
+    out.push({ key, path: t.name, label: (_a = topLabels.get(t.name)) != null ? _a : t.bare, parent: null });
+    const subs = numbered((_c = (_b = byName.get(t.name)) == null ? void 0 : _b.children) != null ? _c : []);
+    const subLabels = labels(subs);
+    for (const s of subs) {
+      const path = `${t.name}/${s.name}`;
+      if (skip.has(path))
+        continue;
+      out.push({ key: foundKey(path), path, label: (_d = subLabels.get(s.name)) != null ? _d : s.bare, parent: key });
+    }
+  }
+  return out;
+}
+function matchHandMadeName(found, name) {
+  const want = name.trim().toLowerCase();
+  if (!want)
+    return null;
+  const byKey = new Map(found.map((g) => [g.key, g]));
+  for (const g of found) {
+    if (g.parent === null) {
+      if (g.label.toLowerCase() === want)
+        return g.key;
+      continue;
+    }
+    const parent = byKey.get(g.parent);
+    if (!parent)
+      continue;
+    const p = parent.label.toLowerCase();
+    const c = g.label.toLowerCase();
+    if (want === `${p} - ${c}` || want === `${p}/${c}` || want === `${p} / ${c}`)
+      return g.key;
+  }
+  return null;
+}
+
 // src/notify.ts
 var import_obsidian2 = require("obsidian");
 
@@ -423,6 +499,8 @@ var DEFAULT_SETTINGS = {
   showSearchBox: false,
   transparentModal: true,
   defaultGroup: "",
+  groupsFromFolders: false,
+  foldersLeftOut: [],
   autoSaveOnSwitch: true,
   autoSaveOnLayoutChange: true,
   manualSortOrder: true,
@@ -530,7 +608,7 @@ var WorkspaceNavigatorSettingTab = class extends import_obsidian4.PluginSettingT
         await save();
       }, "Automatically save when the layout changes (panels, panes, folders). Can result in frequent saves.")
     ]);
-    const workspaces = stGrid(section("workspaces", "Workspaces", true, () => `${s.manualSortOrder ? "manual" : "alphabetical"} order` + (s.defaultGroup ? `, new ones go to ${s.defaultGroup}` : "")));
+    const workspaces = stGrid(section("workspaces", "Workspaces", true, () => (s.groupsFromFolders ? "groups from folders, " : "") + `${s.manualSortOrder ? "manual" : "alphabetical"} order` + (!s.groupsFromFolders && s.defaultGroup ? `, new ones go to ${s.defaultGroup}` : "")));
     stField(
       workspaces,
       "Sort order",
@@ -540,20 +618,59 @@ var WorkspaceNavigatorSettingTab = class extends import_obsidian4.PluginSettingT
       }),
       { desc: "Manual: drag workspaces to reorder within groups. Alphabetical: A-Z, 0-9." }
     );
-    const groups = manager.getGroups();
+    const groups = manager.getHandMadeGroups();
     if (s.defaultGroup && !groups.includes(s.defaultGroup)) {
       s.defaultGroup = "";
       void plugin.saveSettings();
     }
-    stField(
+    const defaultGroupTile = stField(
       workspaces,
       "Default group for new workspaces",
       stSelect([["", "(None)"], ...groups.map((g) => [g, g])], s.defaultGroup, "Default group for new workspaces", async (v) => {
         s.defaultGroup = v;
         await save();
       }),
-      { desc: "Automatically assign new workspaces to this group." }
+      { desc: "Automatically assign new workspaces to this group. Not used while groups come from folders." }
     );
+    const applyFound = () => {
+      plugin.refreshFoundGroups();
+      plugin.updateStatusBar();
+      plugin.refreshSidebarView();
+    };
+    const folderList = createDiv({ cls: "wn-set-item wn-set-folders" });
+    const renderFolders = () => {
+      folderList.empty();
+      const all = findGroups(plugin.topFolders(), []);
+      const byKey = new Map(all.map((g) => [g.key, g]));
+      const out = new Set(s.foldersLeftOut);
+      if (all.length === 0) {
+        folderList.createEl("p", { cls: "wn-set-desc", text: "No numbered folders at the top of this vault." });
+        return;
+      }
+      folderList.createEl("p", { cls: "wn-set-desc", text: "Folders to use. A folder switched off, and everything in it, is left out of the list." });
+      for (const g of all) {
+        const parent = g.parent ? byKey.get(g.parent) : void 0;
+        if (parent && out.has(parent.path))
+          continue;
+        folderList.appendChild(stSwitchLabeled(parent ? `${parent.label} / ${g.label}` : g.label, !out.has(g.path), async (v) => {
+          s.foldersLeftOut = v ? s.foldersLeftOut.filter((p) => p !== g.path) : [...s.foldersLeftOut.filter((p) => p !== g.path), g.path];
+          applyFound();
+          await save();
+          renderFolders();
+        }));
+      }
+    };
+    renderFolders();
+    const fromFolders = stSwitchLabeled("Find groups from folders", s.groupsFromFolders, async (v) => {
+      s.groupsFromFolders = v;
+      stDependents([folderList], v);
+      stDependents([defaultGroupTile], !v);
+      applyFound();
+      await save();
+    }, 'A numbered folder at the top of the vault ("100 Personal") becomes a group, and a numbered folder directly inside it becomes a subgroup. A group with no workspace yet shows as not created, and one is made the first time you switch to it. Your hand-made groups are kept as they are and come back when this is off.');
+    stDependents([folderList], s.groupsFromFolders);
+    stDependents([defaultGroupTile], !s.groupsFromFolders);
+    stField(workspaces, "Groups", [fromFolders, folderList], { full: true });
     const pinsBody = section("pins", "Pinned sidebar views", true, () => s.pinnedViews.length === 0 ? "none pinned" : `${s.pinnedViews.length} pinned`);
     const fileViewTypes = new Set(
       Object.values((_b = (_a = this.app.viewRegistry) == null ? void 0 : _a.typeByExtension) != null ? _b : {})
@@ -818,7 +935,7 @@ var WorkspaceNavigatorSettingTab = class extends import_obsidian4.PluginSettingT
     });
     dangerRow("Delete all workspaces.", "Remove every workspace and group. The plugin returns to a fresh, empty state. Settings are kept.", "Delete all", () => {
       const count = manager.getWorkspaceNames().length;
-      const groupCount = manager.getGroups().length;
+      const groupCount = manager.getHandMadeGroups().length;
       createTypedConfirmationDialog(this.app, {
         title: "Delete all workspaces?",
         text: `Delete all ${plural(count, "workspace")} and ${plural(groupCount, "group")}, with their styles? This cannot be undone.`,
@@ -2350,9 +2467,13 @@ function renderGroupHeader(container, config) {
     onDragStart
   } = config;
   const isNoGroup = groupName === NO_GROUP_KEY;
-  const displayName = isNoGroup ? "No Group" : groupName;
+  const displayName = workspaceManager.getGroupLabel(groupName);
+  const isFound = workspaceManager.isFoundGroup(groupName);
+  const foundMode = workspaceManager.isFoundMode();
   const hasGroups = workspaceManager.getGroups().length > 0;
   container.addClass("wn-group-header-card");
+  if (workspaceManager.getGroupParent(groupName))
+    container.addClass("is-sub");
   if (isCollapsed || isEmpty) {
     container.addClass("is-standalone");
   }
@@ -2360,12 +2481,14 @@ function renderGroupHeader(container, config) {
   container.addEventListener("contextmenu", (evt) => {
     evt.preventDefault();
     evt.stopPropagation();
+    if (isFound)
+      return;
     const textSpan2 = container.querySelector(".wn-group-text");
     if (textSpan2) {
       onRenameClick(container, textSpan2, groupName);
     }
   });
-  if (useManualOrder && hasGroups) {
+  if (useManualOrder && hasGroups && !foundMode) {
     const dragHandle = document.createElement("span");
     dragHandle.className = "wn-group-drag-handle";
     (0, import_obsidian5.setIcon)(dragHandle, "grip-vertical");
@@ -2450,7 +2573,7 @@ function renderGroupHeader(container, config) {
   const deleteBtn = document.createElement("span");
   deleteBtn.className = "wn-group-edit-btn wn-group-delete-btn";
   (0, import_obsidian5.setIcon)(deleteBtn, "trash-2");
-  if (isNoGroup) {
+  if (isNoGroup || isFound) {
     deleteBtn.addClass("wn-group-edit-btn-disabled");
   } else {
     deleteBtn.setAttribute("aria-label", "Delete group (ungroup workspaces)");
@@ -2760,7 +2883,7 @@ var WorkspaceStyleModal = class extends import_obsidian6.Modal {
     new import_obsidian6.Setting(generalCard).setName("Group").addDropdown((dropdown) => {
       dropdown.addOption("", "(None)");
       for (const group of existingGroups) {
-        dropdown.addOption(group, group);
+        dropdown.addOption(group, workspaceManager.getGroupFullLabel(group));
       }
       dropdown.setValue(groupValue || "");
       dropdown.onChange((value) => {
@@ -2768,6 +2891,8 @@ var WorkspaceStyleModal = class extends import_obsidian6.Modal {
       });
     }).addText((text) => {
       text.setPlaceholder("or new...");
+      if (workspaceManager.isFoundMode())
+        text.inputEl.hide();
       text.onChange((value) => {
         if (value.trim()) {
           groupValue = value.trim();
@@ -2857,10 +2982,11 @@ var GroupStylePickerModal = class extends import_obsidian6.Modal {
     contentEl.empty();
     contentEl.addClass("wn-style-picker", "wn-root");
     const isNoGroup = this.groupName === "\0nogroup";
-    const displayName = isNoGroup ? "No Group" : this.groupName;
+    const isFound = this.plugin.getWorkspaceManager().isFoundGroup(this.groupName);
+    const displayName = this.plugin.getWorkspaceManager().getGroupLabel(this.groupName);
     contentEl.createEl("h3", { text: isNoGroup ? "Edit Ungrouped Style" : "Edit Group" });
     const workspaceManager = this.plugin.getWorkspaceManager();
-    let renameValue = isNoGroup ? "" : this.groupName;
+    let renameValue = isNoGroup || isFound ? "" : this.groupName;
     let iconValue = workspaceManager.getGroupIcon(this.groupName) || "";
     let iconColorValue = workspaceManager.getGroupIconColor(this.groupName) || "";
     let textColorValue = workspaceManager.getGroupColor(this.groupName) || "";
@@ -2899,7 +3025,9 @@ var GroupStylePickerModal = class extends import_obsidian6.Modal {
     const generalCard = contentEl.createDiv("wn-style-card");
     generalCard.createDiv({ cls: "wn-style-card-label", text: "General" });
     new import_obsidian6.Setting(generalCard).setName("Name").addText((text) => {
-      text.setValue(isNoGroup ? "" : this.groupName);
+      text.setValue(isNoGroup ? "" : isFound ? displayName : this.groupName);
+      if (isFound)
+        text.setDisabled(true);
       text.setPlaceholder(isNoGroup ? "Enter group name..." : "");
       text.onChange((value) => {
         renameValue = value.trim();
@@ -2946,7 +3074,7 @@ var GroupStylePickerModal = class extends import_obsidian6.Modal {
     });
     const doSave = () => {
       const isNoGroup2 = this.groupName === "\0nogroup";
-      const hasNewName = isNoGroup2 ? renameValue && renameValue.length > 0 : renameValue !== this.groupName;
+      const hasNewName = isFound ? false : isNoGroup2 ? renameValue && renameValue.length > 0 : renameValue !== this.groupName;
       this.onSubmit({
         newName: hasNewName ? renameValue : null,
         icon: iconValue || null,
@@ -3031,7 +3159,7 @@ var WorkspacePickerModal = class extends import_obsidian6.FuzzySuggestModal {
     const group = workspaceManager.getWorkspaceGroup(workspaceName);
     if (group) {
       const groupSpan = el.createSpan("wn-picker-group");
-      groupSpan.textContent = group;
+      groupSpan.textContent = workspaceManager.getGroupFullLabel(group);
     }
   }
   onChooseItem(workspace, evt) {
@@ -3213,7 +3341,8 @@ var WorkspaceSwitcherModal = class extends import_obsidian6.FuzzySuggestModal {
       evt.stopPropagation();
       this.openNewGroupModal();
     });
-    bottomActions.appendChild(addGroupBtn);
+    if (!this.plugin.getWorkspaceManager().isFoundMode())
+      bottomActions.appendChild(addGroupBtn);
     const addWorkspaceBtn = document.createElement("button");
     addWorkspaceBtn.className = "wn-action-btn btn-add-workspace";
     const workspaceIcon = document.createElement("span");
@@ -3458,7 +3587,7 @@ var WorkspaceSwitcherModal = class extends import_obsidian6.FuzzySuggestModal {
             workspaceManager.moveWorkspaceToGroup(this.draggedWorkspace, targetGroup);
           }
           await this.plugin.saveSettings();
-          const groupDisplay = targetGroup || "No Group";
+          const groupDisplay = workspaceManager.getGroupFullLabel(targetGroup);
           notify(`Moved "${this.draggedWorkspace}" to ${groupDisplay}`, "success");
           moved = true;
         } else if (useManualOrder && this.draggedWorkspace !== dropTarget.workspace) {
@@ -3478,7 +3607,7 @@ var WorkspaceSwitcherModal = class extends import_obsidian6.FuzzySuggestModal {
           if (currentGroup !== targetGroup) {
             workspaceManager.moveWorkspaceToGroup(this.draggedWorkspace, targetGroup);
             await this.plugin.saveSettings();
-            const groupDisplay = targetGroup || "No Group";
+            const groupDisplay = workspaceManager.getGroupFullLabel(targetGroup);
             notify(`Moved "${this.draggedWorkspace}" to ${groupDisplay}`, "success");
             moved = true;
           }
@@ -3556,6 +3685,9 @@ var WorkspaceSwitcherModal = class extends import_obsidian6.FuzzySuggestModal {
     const result = [];
     for (const group of allGroups) {
       const isNoGroup = group === "\0nogroup";
+      const parentGroup = workspaceManager.getGroupParent(group);
+      if (parentGroup && workspaceManager.isGroupCollapsed(parentGroup))
+        continue;
       if (isNoGroup && !hasNamedGroups) {
         const workspaces = workspaceManager.getWorkspacesByGroupOrdered(null, useManualOrder);
         result.push(...workspaces);
@@ -3567,7 +3699,7 @@ var WorkspaceSwitcherModal = class extends import_obsidian6.FuzzySuggestModal {
         const actualGroup = isNoGroup ? null : group;
         const workspaces = workspaceManager.getWorkspacesByGroupOrdered(actualGroup, useManualOrder);
         if (workspaces.length === 0 && !isNoGroup) {
-          result.push(`\0empty:${group}`);
+          result.push(workspaceManager.isFoundGroup(group) ? `\0create:${group}` : `\0empty:${group}`);
         } else {
           result.push(...workspaces);
         }
@@ -3593,17 +3725,30 @@ var WorkspaceSwitcherModal = class extends import_obsidian6.FuzzySuggestModal {
     }
     return null;
   }
+  /**
+   * Check if an item stands for a found group's workspace that has not been created yet
+   */
+  isCreatePlaceholder(item) {
+    if (item.startsWith("\0create:")) {
+      return item.substring("\0create:".length);
+    }
+    return null;
+  }
   // ─────────────────────────────────────────────────────────────────
   // Get display text for workspace
   // ─────────────────────────────────────────────────────────────────
   getItemText(workspace) {
     const collapsedGroup = this.isCollapsedGroupPlaceholder(workspace);
     if (collapsedGroup) {
-      return collapsedGroup === "\0nogroup" ? "No Group" : collapsedGroup;
+      return this.plugin.getWorkspaceManager().getGroupLabel(collapsedGroup);
     }
     const emptyGroup = this.isEmptyGroupPlaceholder(workspace);
     if (emptyGroup) {
       return emptyGroup;
+    }
+    const createGroup = this.isCreatePlaceholder(workspace);
+    if (createGroup) {
+      return this.plugin.getWorkspaceManager().getGroupLabel(createGroup);
     }
     return workspace;
   }
@@ -3631,6 +3776,16 @@ var WorkspaceSwitcherModal = class extends import_obsidian6.FuzzySuggestModal {
       emptyIndicator.textContent = "(empty)";
       return;
     }
+    const createGroup = this.isCreatePlaceholder(item.item);
+    if (createGroup) {
+      this.lastRenderedGroup = createGroup;
+      el.empty();
+      el.addClass("wn-group-header", "is-uncreated");
+      this.renderGroupHeaderElement(el, createGroup, false, true);
+      el.createSpan({ cls: "wn-uncreated-tag", text: "not created" });
+      el.setAttribute("aria-label", `Create a workspace for ${workspaceManager.getGroupFullLabel(createGroup)} and switch to it`);
+      return;
+    }
     super.renderSuggestion(item, el);
     const workspaceName = item.item;
     const currentGroup = workspaceManager.getWorkspaceGroup(workspaceName);
@@ -3648,6 +3803,8 @@ var WorkspaceSwitcherModal = class extends import_obsidian6.FuzzySuggestModal {
     }
     el.dataset.workspaceName = workspaceName;
     el.addClass("wn-suggestion-item");
+    if (workspaceManager.getGroupParent(currentGroup))
+      el.addClass("is-sub");
     el.addEventListener("mousedown", (evt) => {
       if (evt.button === 2) {
         evt.preventDefault();
@@ -3752,6 +3909,8 @@ var WorkspaceSwitcherModal = class extends import_obsidian6.FuzzySuggestModal {
     if (!el)
       return;
     evt.stopPropagation();
+    if (el.hasClass("is-uncreated"))
+      return;
     const textSpan = el.querySelector(".wn-name-text");
     if (!textSpan)
       return;
@@ -3828,7 +3987,7 @@ var WorkspaceSwitcherModal = class extends import_obsidian6.FuzzySuggestModal {
         workspaceName = suggestions[selectedItem].item;
       }
     }
-    if (!workspaceName)
+    if (!workspaceName || workspaceName.startsWith("\0"))
       return;
     const doDelete = () => {
       workspaceManager.deleteWorkspace(workspaceName);
@@ -3857,7 +4016,7 @@ var WorkspaceSwitcherModal = class extends import_obsidian6.FuzzySuggestModal {
         workspaceName = suggestions[selectedItem].item;
       }
     }
-    if (!workspaceName)
+    if (!workspaceName || workspaceName.startsWith("\0"))
       return;
     let newName = `${workspaceName} (copy)`;
     let counter = 2;
@@ -3880,6 +4039,8 @@ var WorkspaceSwitcherModal = class extends import_obsidian6.FuzzySuggestModal {
   // ─────────────────────────────────────────────────────────────────
   onGroupRenameClick(header, textSpan, groupName) {
     const isNoGroup = groupName === "\0nogroup";
+    if (this.plugin.getWorkspaceManager().isFoundGroup(groupName))
+      return;
     const displayName = isNoGroup ? "No Group" : groupName;
     if (textSpan.contentEditable === "true") {
       textSpan.textContent = displayName;
@@ -4044,7 +4205,7 @@ var WorkspaceSwitcherModal = class extends import_obsidian6.FuzzySuggestModal {
         this.plugin.refreshSidebarView();
       }
       if (!isNoGroup || !result.newName) {
-        notify(`Updated "${finalGroupName === "\0nogroup" ? "No Group" : finalGroupName}"`);
+        notify(`Updated "${this.plugin.getWorkspaceManager().getGroupFullLabel(finalGroupName)}"`);
       }
     });
     modal.open();
@@ -4055,7 +4216,7 @@ var WorkspaceSwitcherModal = class extends import_obsidian6.FuzzySuggestModal {
   renderGroupHeaderElement(container, groupName, isCollapsed, isEmpty = false) {
     const workspaceManager = this.plugin.getWorkspaceManager();
     const isNoGroup = groupName === "\0nogroup";
-    const displayName = isNoGroup ? "No Group" : groupName;
+    const displayName = workspaceManager.getGroupLabel(groupName);
     const config = {
       groupName,
       isCollapsed,
@@ -4214,6 +4375,11 @@ var WorkspaceSwitcherModal = class extends import_obsidian6.FuzzySuggestModal {
       await this.onGroupToggleCollapse(emptyGroup);
       return;
     }
+    const createGroup = this.isCreatePlaceholder(workspace);
+    if (createGroup) {
+      await this.plugin.createWorkspaceForGroup(createGroup);
+      return;
+    }
     const workspaceManager = this.plugin.getWorkspaceManager();
     const shiftKey = evt.shiftKey && !evt.altKey;
     const altKey = evt.altKey && !evt.shiftKey;
@@ -4305,6 +4471,14 @@ function leafFilePath(leaf) {
 var _WorkspaceManager = class _WorkspaceManager {
   constructor(app, initialStorage, debugEnabled) {
     this.sortedNamesCache = null;
+    // ───────────────────────────────────────────────────────────────────
+    // Groups found from folders (see found-groups.ts)
+    // ───────────────────────────────────────────────────────────────────
+    // null: groups are the hand-made ones. A list (even an empty one): groups
+    // are the found ones, and the hand-made list is kept untouched but unused.
+    this.found = null;
+    this.foundByKey = /* @__PURE__ */ new Map();
+    this.foundByPath = /* @__PURE__ */ new Map();
     this.app = app;
     this.storage = initialStorage || {
       workspaces: {},
@@ -4358,6 +4532,8 @@ var _WorkspaceManager = class _WorkspaceManager {
   getWorkspaceGroup(name) {
     var _a;
     const workspace = this.getWorkspace(name);
+    if (this.found)
+      return this.resolveFoundGroup(workspace);
     return ((_a = workspace == null ? void 0 : workspace.metadata) == null ? void 0 : _a.group) || null;
   }
   /**
@@ -4370,20 +4546,147 @@ var _WorkspaceManager = class _WorkspaceManager {
     if (!workspace.metadata) {
       workspace.metadata = {};
     }
+    if (this.found) {
+      const target = group ? this.foundByKey.get(group) : void 0;
+      if (group && !target)
+        return;
+      workspace.metadata.foundGroup = target ? target.path : "";
+      return;
+    }
     if (group) {
       workspace.metadata.group = group;
     } else {
       delete workspace.metadata.group;
     }
   }
+  setFoundGroups(found) {
+    this.found = found;
+    this.foundByKey = new Map((found != null ? found : []).map((g) => [g.key, g]));
+    this.foundByPath = new Map((found != null ? found : []).map((g) => [g.path, g]));
+  }
+  isFoundMode() {
+    return this.found !== null;
+  }
+  isFoundGroup(key) {
+    return !!key && this.foundByKey.has(key);
+  }
+  /** What a group is called on screen. Takes a hand-made name, a found key, or the "No Group" key. */
+  getGroupLabel(key) {
+    var _a, _b;
+    if (!key || key === "\0nogroup")
+      return "No Group";
+    return (_b = (_a = this.foundByKey.get(key)) == null ? void 0 : _a.label) != null ? _b : key;
+  }
+  /** The label with its parent in front ("Personal / Journal"), for menus and notices where the nesting is not drawn. */
+  getGroupFullLabel(key) {
+    const g = key ? this.foundByKey.get(key) : void 0;
+    if (!g || !g.parent)
+      return this.getGroupLabel(key);
+    return `${this.getGroupLabel(g.parent)} / ${g.label}`;
+  }
+  /** The parent group's key for a found subgroup, else null. */
+  getGroupParent(key) {
+    var _a, _b;
+    return (_b = key ? (_a = this.foundByKey.get(key)) == null ? void 0 : _a.parent : null) != null ? _b : null;
+  }
   /**
-   * Get all unique group names (alphabetically sorted)
-   * Includes groups from groupOrder that may be empty (no workspaces assigned)
+   * Which found group a workspace sits in. A placement made by hand wins
+   * ('' is "No Group, on purpose"). Without one, the workspace's hand-made
+   * group name is matched against the found names, so workspaces start out
+   * sorted the first time the switch goes on. That match is never saved.
+   */
+  resolveFoundGroup(workspace) {
+    var _a, _b, _c, _d;
+    if (!workspace || !this.found)
+      return null;
+    const placed = (_a = workspace.metadata) == null ? void 0 : _a.foundGroup;
+    if (placed !== void 0)
+      return (_c = (_b = this.foundByPath.get(placed)) == null ? void 0 : _b.key) != null ? _c : null;
+    const handMade = (_d = workspace.metadata) == null ? void 0 : _d.group;
+    return handMade ? matchHandMadeName(this.found, handMade) : null;
+  }
+  /**
+   * A folder in the top two levels was renamed: carry everything saved
+   * against its path (placements, styles, collapsed state, manual order)
+   * over to the new path. Returns true if anything changed.
+   */
+  renameFoundPath(oldPath, newPath) {
+    var _a;
+    const swap = (p) => p === oldPath ? newPath : p.startsWith(oldPath + "/") ? newPath + p.slice(oldPath.length) : null;
+    let changed = false;
+    for (const workspace of Object.values(this.storage.workspaces)) {
+      const placed = (_a = workspace.metadata) == null ? void 0 : _a.foundGroup;
+      const next = placed ? swap(placed) : null;
+      if (next !== null && workspace.metadata) {
+        workspace.metadata.foundGroup = next;
+        changed = true;
+      }
+    }
+    const maps = [
+      ...this.groupStyleMaps(),
+      this.storage.collapsedGroups,
+      this.storage.workspaceOrder
+    ];
+    for (const map of maps) {
+      if (!map)
+        continue;
+      for (const key of Object.keys(map)) {
+        if (!isFoundKey(key))
+          continue;
+        const next = swap(key.slice(FOUND_PREFIX.length));
+        if (next === null)
+          continue;
+        map[FOUND_PREFIX + next] = map[key];
+        delete map[key];
+        changed = true;
+      }
+    }
+    return changed;
+  }
+  /**
+   * A new workspace with nothing open in it: the sidebars as they are now
+   * and one empty tab in the middle. Used when a found group that has no
+   * workspace yet is switched to.
+   */
+  createEmptyWorkspace(name) {
+    if (!name.trim() || this.hasWorkspace(name))
+      return false;
+    const layout = structuredClone(this.app.workspace.getLayout());
+    const leafId = this.generateLeafId();
+    layout.main = {
+      id: this.generateLeafId(),
+      type: "split",
+      direction: "vertical",
+      children: [{
+        id: this.generateLeafId(),
+        type: "tabs",
+        children: [{ id: leafId, type: "leaf", state: { type: "empty", state: {} } }]
+      }]
+    };
+    layout.active = leafId;
+    delete layout.lastOpenFiles;
+    this.storage.workspaces[name] = { layout, lastSaved: Date.now(), metadata: {} };
+    this.logger.log(`Created empty workspace "${name}"`);
+    return true;
+  }
+  /**
+   * The group names in use: the found ones while groups come from folders,
+   * else the hand-made ones.
    */
   getGroups() {
+    if (this.found)
+      return this.found.map((g) => g.key);
+    return this.getHandMadeGroups();
+  }
+  /**
+   * Get all unique hand-made group names (alphabetically sorted)
+   * Includes groups from groupOrder that may be empty (no workspaces assigned)
+   */
+  getHandMadeGroups() {
+    var _a, _b;
     const groups = /* @__PURE__ */ new Set();
     for (const name of this.getWorkspaceNames()) {
-      const group = this.getWorkspaceGroup(name);
+      const group = ((_b = (_a = this.getWorkspace(name)) == null ? void 0 : _a.metadata) == null ? void 0 : _b.group) || null;
       if (group) {
         groups.add(group);
       }
@@ -4404,6 +4707,8 @@ var _WorkspaceManager = class _WorkspaceManager {
    */
   getGroupsOrdered(useManualOrder) {
     const groups = this.getGroups();
+    if (this.found)
+      return groups;
     if (!useManualOrder) {
       return groups;
     }
@@ -4432,7 +4737,7 @@ var _WorkspaceManager = class _WorkspaceManager {
       return namedGroups;
     }
     const allGroups = [...namedGroups];
-    if (!useManualOrder) {
+    if (!useManualOrder || this.found) {
       allGroups.push("\0nogroup");
       return allGroups;
     }
@@ -4519,6 +4824,8 @@ var _WorkspaceManager = class _WorkspaceManager {
   renameGroup(oldName, newName) {
     if (!oldName || !newName || oldName === newName)
       return false;
+    if (this.found)
+      return false;
     if (this.getGroups().includes(newName)) {
       notify(`Group "${newName}" already exists`, "warn");
       return false;
@@ -4557,7 +4864,7 @@ var _WorkspaceManager = class _WorkspaceManager {
    * orphaned style data.
    */
   deleteGroup(groupName) {
-    if (!groupName || groupName === "\0nogroup")
+    if (!groupName || groupName === "\0nogroup" || this.found)
       return;
     for (const workspaceName of this.getWorkspacesByGroup(groupName)) {
       this.setWorkspaceGroup(workspaceName, null);
@@ -4580,11 +4887,11 @@ var _WorkspaceManager = class _WorkspaceManager {
    * only truly dead residue is removed. Returns the count of entries removed.
    */
   pruneOrphanedGroupData() {
-    const valid = new Set(this.getGroups());
+    const valid = new Set(this.getHandMadeGroups());
     let removed = 0;
     for (const map of this.groupStyleMaps()) {
       for (const key of Object.keys(map)) {
-        if (key === "\0nogroup")
+        if (key === "\0nogroup" || isFoundKey(key))
           continue;
         if (!valid.has(key)) {
           delete map[key];
@@ -4605,7 +4912,7 @@ var _WorkspaceManager = class _WorkspaceManager {
     }
     if (this.storage.workspaceOrder) {
       for (const key of Object.keys(this.storage.workspaceOrder)) {
-        if (key !== this.getOrderKey(null) && !valid.has(key)) {
+        if (key !== this.getOrderKey(null) && !isFoundKey(key) && !valid.has(key)) {
           delete this.storage.workspaceOrder[key];
           removed++;
         }
@@ -4721,6 +5028,8 @@ var _WorkspaceManager = class _WorkspaceManager {
    * Move group to a specific position relative to another group
    */
   moveGroupRelativeTo(groupName, targetGroup, position) {
+    if (this.found)
+      return;
     let order2 = this.getGroupOrder();
     if (order2.length === 0) {
       order2 = [...this.getGroups()];
@@ -5864,7 +6173,13 @@ var WorkspaceNavigatorView = class extends import_obsidian7.ItemView {
     const useManualOrder = this.plugin.settings.manualSortOrder;
     const activeWorkspace = workspaceManager.getActiveWorkspace();
     const allGroups = workspaceManager.getAllGroupsOrdered(useManualOrder);
+    const addGroupBtn = this.containerEl.querySelector('.wn-sidebar-action-btn[aria-label="Create new group"]');
+    if (addGroupBtn)
+      addGroupBtn.style.display = workspaceManager.isFoundMode() ? "none" : "";
     for (const groupName of allGroups) {
+      const parentGroup = workspaceManager.getGroupParent(groupName);
+      if (parentGroup && this.collapsedGroups.has(parentGroup))
+        continue;
       const el = this.renderGroup(groupName, activeWorkspace, useManualOrder);
       if (el)
         this.treeContainer.appendChild(el);
@@ -5918,16 +6233,21 @@ var WorkspaceNavigatorView = class extends import_obsidian7.ItemView {
   renderGroup(groupName, activeWorkspace, useManualOrder) {
     const workspaceManager = this.plugin.getWorkspaceManager();
     const isNoGroup = groupName === NO_GROUP_KEY2;
-    const displayName = isNoGroup ? "No Group" : groupName;
+    const displayName = workspaceManager.getGroupLabel(groupName);
+    const isFound = workspaceManager.isFoundGroup(groupName);
+    let isUncreated = false;
     const isCollapsed = this.collapsedGroups.has(groupName);
     const workspaces = isNoGroup ? workspaceManager.getWorkspacesByGroup(null) : workspaceManager.getWorkspacesByGroup(groupName);
     if (workspaces.length === 0 && isNoGroup)
       return null;
+    isUncreated = isFound && workspaces.length === 0;
     const groupContainer = createDiv("wn-sidebar-group");
+    if (workspaceManager.getGroupParent(groupName))
+      groupContainer.addClass("is-sub");
     groupContainer.dataset.groupName = groupName;
     const groupHeader = groupContainer.createDiv("wn-sidebar-group-header");
     groupHeader.dataset.groupName = groupName;
-    if (useManualOrder && !isNoGroup) {
+    if (useManualOrder && !isNoGroup && !isFound) {
       groupHeader.draggable = true;
       groupHeader.addEventListener("dragstart", (evt) => this.onGroupDragStart(evt, groupName));
       groupHeader.addEventListener("dragend", () => this.onDragEnd());
@@ -5967,6 +6287,11 @@ var WorkspaceNavigatorView = class extends import_obsidian7.ItemView {
       const countBadge = groupHeader.createSpan("wn-sidebar-count");
       countBadge.textContent = `(${workspaces.length})`;
     }
+    if (isUncreated) {
+      groupHeader.addClass("is-uncreated");
+      groupHeader.createSpan({ cls: "wn-uncreated-tag", text: "not created" });
+      groupHeader.setAttribute("aria-label", `Create a workspace for ${workspaceManager.getGroupFullLabel(groupName)} and switch to it`);
+    }
     const actionsContainer = groupHeader.createDiv("wn-sidebar-group-actions");
     const editBtn = actionsContainer.createEl("button", { cls: "wn-sidebar-item-btn" });
     (0, import_obsidian7.setIcon)(editBtn, "pencil");
@@ -5975,7 +6300,7 @@ var WorkspaceNavigatorView = class extends import_obsidian7.ItemView {
       evt.stopPropagation();
       this.editGroup(groupName);
     });
-    if (!isNoGroup) {
+    if (!isNoGroup && !isFound) {
       const deleteBtn = actionsContainer.createEl("button", { cls: "wn-sidebar-item-btn wn-sidebar-delete-btn" });
       (0, import_obsidian7.setIcon)(deleteBtn, "trash-2");
       deleteBtn.setAttribute("aria-label", "Delete group");
@@ -5988,7 +6313,12 @@ var WorkspaceNavigatorView = class extends import_obsidian7.ItemView {
       evt.preventDefault();
       this.showGroupContextMenu(evt, groupName);
     });
-    groupHeader.addEventListener("click", () => this.toggleGroup(groupName));
+    groupHeader.addEventListener("click", () => {
+      if (isUncreated)
+        void this.plugin.createWorkspaceForGroup(groupName);
+      else
+        this.toggleGroup(groupName);
+    });
     if (!isCollapsed) {
       const workspacesContainer = groupContainer.createDiv("wn-sidebar-workspaces");
       workspacesContainer.addEventListener("dragover", (evt) => {
@@ -6279,7 +6609,10 @@ var WorkspaceNavigatorView = class extends import_obsidian7.ItemView {
     } else {
       this.collapsedGroups.add(groupName);
     }
-    this.rerenderGroup(groupName);
+    if (this.plugin.getWorkspaceManager().isFoundMode())
+      this.renderTree();
+    else
+      this.rerenderGroup(groupName);
     const btn = this.containerEl.querySelector(".wn-sidebar-action-btn:nth-child(3)");
     if (btn)
       this.updateExpandGroupsButton(btn);
@@ -6293,7 +6626,7 @@ var WorkspaceNavigatorView = class extends import_obsidian7.ItemView {
     menu.addItem((item) => {
       item.setTitle(isNoGroup ? "Edit ungrouped style" : "Edit group").setIcon("pencil").onClick(() => this.editGroup(groupName));
     });
-    if (!isNoGroup) {
+    if (!isNoGroup && !this.plugin.getWorkspaceManager().isFoundGroup(groupName)) {
       menu.addItem((item) => {
         item.setTitle("Rename").setIcon("text-cursor-input").onClick(() => this.renameGroupInline(groupName));
       });
@@ -6355,7 +6688,7 @@ var WorkspaceNavigatorView = class extends import_obsidian7.ItemView {
       });
       for (const group of groups) {
         submenu.addItem((subItem) => {
-          subItem.setTitle(group).onClick(async () => {
+          subItem.setTitle(workspaceManager.getGroupFullLabel(group)).onClick(async () => {
             workspaceManager.moveWorkspaceToGroup(workspaceName, group);
             await this.plugin.saveSettings();
             this.renderTree();
@@ -6520,6 +6853,8 @@ var WorkspaceNavigatorView = class extends import_obsidian7.ItemView {
     }, true);
   }
   renameGroupInline(groupName) {
+    if (this.plugin.getWorkspaceManager().isFoundGroup(groupName))
+      return;
     const header = this.treeContainer.querySelector(
       `.wn-sidebar-group-header[data-group-name="${CSS.escape(groupName)}"]`
     );
@@ -6910,11 +7245,11 @@ var WnApiServer = class {
               var _a2, _b2, _c2;
               return {
                 name,
-                group: mgr.getWorkspaceGroup(name),
+                group: ((g) => g ? mgr.getGroupFullLabel(g) : null)(mgr.getWorkspaceGroup(name)),
                 lastUsedAt: (_c2 = (_b2 = (_a2 = mgr.getWorkspace(name)) == null ? void 0 : _a2.metadata) == null ? void 0 : _b2.lastUsedAt) != null ? _c2 : null
               };
             }),
-            groups: mgr.getGroups()
+            groups: mgr.getGroups().map((g) => mgr.getGroupFullLabel(g))
           });
           return;
         }
@@ -7026,6 +7361,9 @@ var WorkspaceNavigator = class extends import_obsidian9.Plugin {
       this.activateSidebarView();
     });
     this.app.workspace.onLayoutReady(() => {
+      this.refreshFoundGroups();
+      this.registerFoundGroupEvents();
+      this.refreshSidebarView();
       this.updateStatusBar();
       this.updateTabIndicators();
       this.registerWorkspaceEvents();
@@ -7146,6 +7484,9 @@ var WorkspaceNavigator = class extends import_obsidian9.Plugin {
     if (!Array.isArray(this.settings.pinnedViews)) {
       this.settings.pinnedViews = [];
     }
+    if (!Array.isArray(this.settings.foldersLeftOut)) {
+      this.settings.foldersLeftOut = [];
+    }
     const workspaceStorage = (data == null ? void 0 : data.workspaceStorage) || {
       workspaces: {},
       activeWorkspace: null,
@@ -7160,6 +7501,7 @@ var WorkspaceNavigator = class extends import_obsidian9.Plugin {
     if (pruned > 0) {
       this.workspaceManager.logger.log(`[loadSettings] Pruned ${pruned} orphaned group data entr(ies)`);
     }
+    this.refreshFoundGroups();
     if (this.settings.debugMode) {
       this.workspaceManager.logger.log(`[loadSettings] data?.workspaceStorage exists: ${!!(data == null ? void 0 : data.workspaceStorage)}`);
       this.workspaceManager.logger.log(`[loadSettings] data?.workspaceStorage?.groupOrder: ${JSON.stringify((_a = data == null ? void 0 : data.workspaceStorage) == null ? void 0 : _a.groupOrder)}`);
@@ -7593,6 +7935,90 @@ ${JSON.stringify(layout, null, 2)}
   // ─────────────────────────────────────────────────────────────────
   // File Context Menu (Right-click on tab)
   // ─────────────────────────────────────────────────────────────────
+  // ─────────────────────────────────────────────────────────────────
+  // Groups found from folders (see found-groups.ts)
+  // ─────────────────────────────────────────────────────────────────
+  /** The vault's top-level folders, each with the names of the folders directly inside it. */
+  topFolders() {
+    const out = [];
+    for (const child of this.app.vault.getRoot().children) {
+      if (!(child instanceof import_obsidian9.TFolder))
+        continue;
+      out.push({ name: child.name, children: child.children.filter((c) => c instanceof import_obsidian9.TFolder).map((c) => c.name) });
+    }
+    return out;
+  }
+  /** Work the found groups out again from the folders, or hand the groups back to the hand-made list when the switch is off. */
+  refreshFoundGroups() {
+    this.workspaceManager.setFoundGroups(
+      this.settings.groupsFromFolders ? findGroups(this.topFolders(), this.settings.foldersLeftOut) : null
+    );
+  }
+  registerFoundGroupEvents() {
+    const near = (path) => path.split("/").length <= 2;
+    const again = () => {
+      if (!this.settings.groupsFromFolders)
+        return;
+      this.refreshFoundGroups();
+      this.updateStatusBar();
+      this.refreshSidebarView();
+    };
+    this.registerEvent(this.app.vault.on("create", (file) => {
+      if (file instanceof import_obsidian9.TFolder && near(file.path))
+        again();
+    }));
+    this.registerEvent(this.app.vault.on("delete", (file) => {
+      if (file instanceof import_obsidian9.TFolder && near(file.path))
+        again();
+    }));
+    this.registerEvent(this.app.vault.on("rename", (file, oldPath) => {
+      if (!(file instanceof import_obsidian9.TFolder) || !(near(file.path) || near(oldPath)))
+        return;
+      const swap = (p) => p === oldPath ? file.path : p.startsWith(oldPath + "/") ? file.path + p.slice(oldPath.length) : p;
+      let changed = this.workspaceManager.renameFoundPath(oldPath, file.path);
+      const leftOut = this.settings.foldersLeftOut.map(swap);
+      if (leftOut.join("\n") !== this.settings.foldersLeftOut.join("\n")) {
+        this.settings.foldersLeftOut = leftOut;
+        changed = true;
+      }
+      if (changed)
+        void this.saveSettings();
+      again();
+    }));
+  }
+  /**
+   * A found group with no workspace yet was switched to: make an empty
+   * workspace named for its folder, put it in that group, and switch to it.
+   * Only ever runs from a click or a key press on that group's row.
+   */
+  async createWorkspaceForGroup(key) {
+    const manager = this.workspaceManager;
+    if (!manager.isFoundGroup(key))
+      return;
+    const label = manager.getGroupLabel(key);
+    const parent = manager.getGroupParent(key);
+    let name = label;
+    if (manager.hasWorkspace(name) && parent)
+      name = `${manager.getGroupLabel(parent)} - ${label}`;
+    const base = name;
+    for (let n = 2; manager.hasWorkspace(name); n++)
+      name = `${base} ${n}`;
+    const current = manager.getActiveWorkspace();
+    if (current && this.settings.autoSaveOnSwitch) {
+      await this.saveNavigationLayout(current);
+      await manager.saveWorkspace(current, this.settings.rememberNavigationLayout);
+    }
+    if (!manager.createEmptyWorkspace(name)) {
+      notify(`Could not create a workspace for ${manager.getGroupFullLabel(key)}`, "error");
+      return;
+    }
+    manager.moveWorkspaceToGroup(name, key);
+    await this.saveSettings();
+    this.refreshWorkspaceCommands();
+    await this.loadWorkspace(name);
+    this.refreshSidebarView();
+    notify(`Created workspace: ${name}`, "success");
+  }
   registerFileMenu() {
     this.registerEvent(
       this.app.workspace.on("file-menu", (menu, file, _source, leaf) => {
@@ -8102,7 +8528,7 @@ ${JSON.stringify(layout, null, 2)}
       if (!workspaceName) {
         textEl.setText("No workspace");
       } else if (this.settings.showGroupInStatusBar) {
-        textEl.setText(group ? `${group} \u203A ${workspaceName}` : workspaceName);
+        textEl.setText(group ? `${this.workspaceManager.getGroupFullLabel(group)} \u203A ${workspaceName}` : workspaceName);
       } else {
         textEl.setText(workspaceName);
       }

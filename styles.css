@@ -2407,3 +2407,40 @@ body.wn-hide-guides .wn-sidebar-file-item::before {
   flex: 1 1 16em;
   min-width: 0;
 }
+
+/* ---- Groups found from folders (src/found-groups.ts) ---- */
+
+/* A subgroup sits one step in from its parent, header and rows alike. */
+.wn-group-header-card.is-sub,
+.wn-suggestion-item.in-group.is-sub {
+	margin-left: var(--size-4-6) !important;
+}
+
+.wn-sidebar-group.is-sub {
+	margin-left: var(--size-4-4);
+}
+
+/* A found group with no workspace yet: its header is the whole row, quieter
+   than a group that has one (muted means off), and it says "not created". */
+.wn-group-header.is-uncreated .wn-group-text,
+.wn-sidebar-group-header.is-uncreated .wn-sidebar-group-name {
+	color: var(--text-faint);
+	font-style: italic;
+}
+
+.wn-group-header.is-uncreated {
+	cursor: pointer;
+}
+
+.wn-uncreated-tag {
+	margin-left: auto;
+	padding-left: var(--size-4-2);
+	font-size: var(--font-ui-smaller);
+	color: var(--text-faint);
+	white-space: nowrap;
+}
+
+/* The settings list of found folders, under the switch that governs it. */
+.wn-set-folders {
+	gap: var(--size-4-2);
+}

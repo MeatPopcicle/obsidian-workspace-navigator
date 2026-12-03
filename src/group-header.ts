@@ -48,12 +48,17 @@ export function renderGroupHeader(container: HTMLElement, config: GroupHeaderCon
     } = config;
 
     const isNoGroup    = groupName === NO_GROUP_KEY;
-    const displayName  = isNoGroup ? 'No Group' : groupName;
+    const displayName  = workspaceManager.getGroupLabel(groupName);
+    // Found groups (see found-groups.ts) are named and ordered by their folders:
+    // no rename, no delete, no reordering. Their style can still be edited.
+    const isFound      = workspaceManager.isFoundGroup(groupName);
+    const foundMode    = workspaceManager.isFoundMode();
     const hasGroups    = workspaceManager.getGroups().length > 0;
 
     // Static styling lives in styles.css (.wn-group-header-card);
     // only genuinely dynamic values (user-chosen colors) are set inline.
     container.addClass('wn-group-header-card');
+    if (workspaceManager.getGroupParent(groupName)) container.addClass('is-sub');
     if (isCollapsed || isEmpty) {
         // Collapsed, or expanded-but-empty: header is the whole card, so round
         // all corners and keep the bottom border (no workspace row follows it).
@@ -67,6 +72,7 @@ export function renderGroupHeader(container: HTMLElement, config: GroupHeaderCon
     container.addEventListener('contextmenu', (evt) => {
         evt.preventDefault();
         evt.stopPropagation();
+        if (isFound) return;
         const textSpan = container.querySelector('.wn-group-text') as HTMLElement;
         if (textSpan) {
             onRenameClick(container, textSpan, groupName);
@@ -77,7 +83,7 @@ export function renderGroupHeader(container: HTMLElement, config: GroupHeaderCon
     // Drag handle (for group reordering)
     // ─────────────────────────────────────────────────────────────────
 
-    if (useManualOrder && hasGroups) {
+    if (useManualOrder && hasGroups && !foundMode) {
         const dragHandle = document.createElement('span');
         dragHandle.className = 'wn-group-drag-handle';
         setIcon(dragHandle, 'grip-vertical');
@@ -211,7 +217,7 @@ export function renderGroupHeader(container: HTMLElement, config: GroupHeaderCon
     deleteBtn.className = 'wn-group-edit-btn wn-group-delete-btn';
     setIcon(deleteBtn, 'trash-2');
 
-    if (isNoGroup) {
+    if (isNoGroup || isFound) {
         // Grayed-out placeholder for alignment
         deleteBtn.addClass('wn-group-edit-btn-disabled');
     } else {

@@ -2,7 +2,8 @@
 // WORKSPACE NAVIGATOR PLUGIN
 // ═══════════════════════════════════════════════════════════════════════════════
 
-import { Plugin, setIcon, TFile, WorkspaceLeaf, Platform } from 'obsidian';
+import { Plugin, setIcon, TFile, TFolder, WorkspaceLeaf, Platform } from 'obsidian';
+import { findGroups, TopFolder } from './found-groups';
 import { notify, notifyProgress, setNoticeGlyphs } from './notify';
 import { WorkspaceNavigatorSettings, DEFAULT_SETTINGS, WorkspaceNavigatorSettingTab } from './settings';
 import { WorkspaceSwitcherModal, WorkspacePickerModal } from './workspace-modal';
@@ -82,6 +83,12 @@ export default class WorkspaceNavigator extends Plugin {
 
 		// Set up status bar and tab indicators
 		this.app.workspace.onLayoutReady(() => {
+			// The vault's folders are only all known now; before this the found
+			// groups were worked out from whatever had loaded.
+			this.refreshFoundGroups();
+			this.registerFoundGroupEvents();
+			this.refreshSidebarView();
+
 			this.updateStatusBar();
 			this.updateTabIndicators();
 			this.registerWorkspaceEvents();
@@ -244,6 +251,9 @@ export default class WorkspaceNavigator extends Plugin {
 		if (!Array.isArray(this.settings.pinnedViews)) {
 			this.settings.pinnedViews = [];
 		}
+		if (!Array.isArray(this.settings.foldersLeftOut)) {
+			this.settings.foldersLeftOut = [];
+		}
 
 		// Initialize workspace manager with saved storage and debug callback
 		const workspaceStorage: WorkspacesStorage = data?.workspaceStorage || {
@@ -264,6 +274,8 @@ export default class WorkspaceNavigator extends Plugin {
 		if (pruned > 0) {
 			this.workspaceManager.logger.log(`[loadSettings] Pruned ${pruned} orphaned group data entr(ies)`);
 		}
+
+		this.refreshFoundGroups();
 
 		// Log what we loaded to file
 		if (this.settings.debugMode) {
@@ -738,6 +750,94 @@ export default class WorkspaceNavigator extends Plugin {
 	// ─────────────────────────────────────────────────────────────────
 	// File Context Menu (Right-click on tab)
 	// ─────────────────────────────────────────────────────────────────
+
+	// ─────────────────────────────────────────────────────────────────
+	// Groups found from folders (see found-groups.ts)
+	// ─────────────────────────────────────────────────────────────────
+
+	/** The vault's top-level folders, each with the names of the folders directly inside it. */
+	topFolders(): TopFolder[] {
+		const out: TopFolder[] = [];
+		for (const child of this.app.vault.getRoot().children) {
+			if (!(child instanceof TFolder)) continue;
+			out.push({ name: child.name, children: child.children.filter((c) => c instanceof TFolder).map((c) => c.name) });
+		}
+		return out;
+	}
+
+	/** Work the found groups out again from the folders, or hand the groups back to the hand-made list when the switch is off. */
+	refreshFoundGroups(): void {
+		this.workspaceManager.setFoundGroups(
+			this.settings.groupsFromFolders ? findGroups(this.topFolders(), this.settings.foldersLeftOut) : null);
+	}
+
+	registerFoundGroupEvents() {
+		// Only the top two folder levels can change what is found.
+		const near = (path: string): boolean => path.split('/').length <= 2;
+		const again = (): void => {
+			if (!this.settings.groupsFromFolders) return;
+			this.refreshFoundGroups();
+			this.updateStatusBar();
+			this.refreshSidebarView();
+		};
+		this.registerEvent(this.app.vault.on('create', (file) => {
+			if (file instanceof TFolder && near(file.path)) again();
+		}));
+		this.registerEvent(this.app.vault.on('delete', (file) => {
+			if (file instanceof TFolder && near(file.path)) again();
+		}));
+		this.registerEvent(this.app.vault.on('rename', (file, oldPath) => {
+			if (!(file instanceof TFolder) || !(near(file.path) || near(oldPath))) return;
+			// Carried over even while the switch is off, so what was saved
+			// against the folder is still right when it goes back on.
+			const swap = (p: string): string =>
+				p === oldPath ? file.path : p.startsWith(oldPath + '/') ? file.path + p.slice(oldPath.length) : p;
+			let changed = this.workspaceManager.renameFoundPath(oldPath, file.path);
+			const leftOut = this.settings.foldersLeftOut.map(swap);
+			if (leftOut.join('\n') !== this.settings.foldersLeftOut.join('\n')) {
+				this.settings.foldersLeftOut = leftOut;
+				changed = true;
+			}
+			if (changed) void this.saveSettings();
+			again();
+		}));
+	}
+
+	/**
+	 * A found group with no workspace yet was switched to: make an empty
+	 * workspace named for its folder, put it in that group, and switch to it.
+	 * Only ever runs from a click or a key press on that group's row.
+	 */
+	async createWorkspaceForGroup(key: string): Promise<void> {
+		const manager = this.workspaceManager;
+		if (!manager.isFoundGroup(key)) return;
+
+		const label  = manager.getGroupLabel(key);
+		const parent = manager.getGroupParent(key);
+		let name = label;
+		if (manager.hasWorkspace(name) && parent) name = `${manager.getGroupLabel(parent)} - ${label}`;
+		const base = name;
+		for (let n = 2; manager.hasWorkspace(name); n++) name = `${base} ${n}`;
+
+		// Save the outgoing workspace exactly as an ordinary switch does.
+		const current = manager.getActiveWorkspace();
+		if (current && this.settings.autoSaveOnSwitch) {
+			await this.saveNavigationLayout(current);
+			await manager.saveWorkspace(current, this.settings.rememberNavigationLayout);
+		}
+
+		if (!manager.createEmptyWorkspace(name)) {
+			notify(`Could not create a workspace for ${manager.getGroupFullLabel(key)}`, 'error');
+			return;
+		}
+		manager.moveWorkspaceToGroup(name, key);
+		await this.saveSettings();
+		this.refreshWorkspaceCommands();
+
+		await this.loadWorkspace(name);
+		this.refreshSidebarView();
+		notify(`Created workspace: ${name}`, 'success');
+	}
 
 	registerFileMenu() {
 		// Add "Send to workspace" submenu to file tab context menu
@@ -1397,7 +1497,7 @@ export default class WorkspaceNavigator extends Plugin {
 			if (!workspaceName) {
 				textEl.setText('No workspace');
 			} else if (this.settings.showGroupInStatusBar) {
-				textEl.setText(group ? `${group} › ${workspaceName}` : workspaceName);
+				textEl.setText(group ? `${this.workspaceManager.getGroupFullLabel(group)} › ${workspaceName}` : workspaceName);
 			} else {
 				textEl.setText(workspaceName);
 			}

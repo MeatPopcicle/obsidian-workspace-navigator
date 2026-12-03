@@ -1,5 +1,6 @@
 import { App, WorkspaceLeaf } from 'obsidian';
 import { notify } from './notify';
+import { FOUND_PREFIX, FoundGroup, isFoundKey, matchHandMadeName } from './found-groups';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // WORKSPACE MANAGER - Standalone Implementation
@@ -88,6 +89,7 @@ export interface WorkspaceData {
 	/** Optional metadata */
 	metadata?: {
 		group?: string;       // Group name for categorization
+		foundGroup?: string;  // Folder path of the found group it was placed in by hand; '' is "No Group"
 		icon?: string;        // Lucide icon name (e.g., 'folder', 'star')
 		iconColor?: string;   // CSS color for the icon
 		nameColor?: string;   // CSS color for the name
@@ -208,6 +210,7 @@ export class WorkspaceManager {
 	 */
 	getWorkspaceGroup(name: string): string | null {
 		const workspace = this.getWorkspace(name);
+		if (this.found) return this.resolveFoundGroup(workspace);
 		return workspace?.metadata?.group || null;
 	}
 
@@ -222,6 +225,14 @@ export class WorkspaceManager {
 			workspace.metadata = {};
 		}
 
+		if (this.found) {
+			// Found mode: the hand-made group stays exactly as it was.
+			const target = group ? this.foundByKey.get(group) : undefined;
+			if (group && !target) return;
+			workspace.metadata.foundGroup = target ? target.path : '';
+			return;
+		}
+
 		if (group) {
 			workspace.metadata.group = group;
 		} else {
@@ -229,16 +240,140 @@ export class WorkspaceManager {
 		}
 	}
 
+	// ───────────────────────────────────────────────────────────────────
+	// Groups found from folders (see found-groups.ts)
+	// ───────────────────────────────────────────────────────────────────
+
+	// null: groups are the hand-made ones. A list (even an empty one): groups
+	// are the found ones, and the hand-made list is kept untouched but unused.
+	private found: FoundGroup[] | null = null;
+	private foundByKey = new Map<string, FoundGroup>();
+	private foundByPath = new Map<string, FoundGroup>();
+
+	setFoundGroups(found: FoundGroup[] | null): void {
+		this.found = found;
+		this.foundByKey = new Map((found ?? []).map(g => [g.key, g]));
+		this.foundByPath = new Map((found ?? []).map(g => [g.path, g]));
+	}
+
+	isFoundMode(): boolean {
+		return this.found !== null;
+	}
+
+	isFoundGroup(key: string | null): boolean {
+		return !!key && this.foundByKey.has(key);
+	}
+
+	/** What a group is called on screen. Takes a hand-made name, a found key, or the "No Group" key. */
+	getGroupLabel(key: string | null): string {
+		if (!key || key === '\x00nogroup') return 'No Group';
+		return this.foundByKey.get(key)?.label ?? key;
+	}
+
+	/** The label with its parent in front ("Personal / Journal"), for menus and notices where the nesting is not drawn. */
+	getGroupFullLabel(key: string | null): string {
+		const g = key ? this.foundByKey.get(key) : undefined;
+		if (!g || !g.parent) return this.getGroupLabel(key);
+		return `${this.getGroupLabel(g.parent)} / ${g.label}`;
+	}
+
+	/** The parent group's key for a found subgroup, else null. */
+	getGroupParent(key: string | null): string | null {
+		return (key ? this.foundByKey.get(key)?.parent : null) ?? null;
+	}
+
 	/**
-	 * Get all unique group names (alphabetically sorted)
-	 * Includes groups from groupOrder that may be empty (no workspaces assigned)
+	 * Which found group a workspace sits in. A placement made by hand wins
+	 * ('' is "No Group, on purpose"). Without one, the workspace's hand-made
+	 * group name is matched against the found names, so workspaces start out
+	 * sorted the first time the switch goes on. That match is never saved.
+	 */
+	private resolveFoundGroup(workspace: WorkspaceData | null): string | null {
+		if (!workspace || !this.found) return null;
+		const placed = workspace.metadata?.foundGroup;
+		if (placed !== undefined) return this.foundByPath.get(placed)?.key ?? null;
+		const handMade = workspace.metadata?.group;
+		return handMade ? matchHandMadeName(this.found, handMade) : null;
+	}
+
+	/**
+	 * A folder in the top two levels was renamed: carry everything saved
+	 * against its path (placements, styles, collapsed state, manual order)
+	 * over to the new path. Returns true if anything changed.
+	 */
+	renameFoundPath(oldPath: string, newPath: string): boolean {
+		const swap = (p: string): string | null =>
+			p === oldPath ? newPath : p.startsWith(oldPath + '/') ? newPath + p.slice(oldPath.length) : null;
+		let changed = false;
+
+		for (const workspace of Object.values(this.storage.workspaces)) {
+			const placed = workspace.metadata?.foundGroup;
+			const next = placed ? swap(placed) : null;
+			if (next !== null && workspace.metadata) {
+				workspace.metadata.foundGroup = next;
+				changed = true;
+			}
+		}
+
+		const maps: Array<Record<string, unknown> | undefined> = [
+			...this.groupStyleMaps(), this.storage.collapsedGroups, this.storage.workspaceOrder,
+		];
+		for (const map of maps) {
+			if (!map) continue;
+			for (const key of Object.keys(map)) {
+				if (!isFoundKey(key)) continue;
+				const next = swap(key.slice(FOUND_PREFIX.length));
+				if (next === null) continue;
+				map[FOUND_PREFIX + next] = map[key];
+				delete map[key];
+				changed = true;
+			}
+		}
+		return changed;
+	}
+
+	/**
+	 * A new workspace with nothing open in it: the sidebars as they are now
+	 * and one empty tab in the middle. Used when a found group that has no
+	 * workspace yet is switched to.
+	 */
+	createEmptyWorkspace(name: string): boolean {
+		if (!name.trim() || this.hasWorkspace(name)) return false;
+		const layout: any = structuredClone(this.app.workspace.getLayout());
+		const leafId = this.generateLeafId();
+		layout.main = {
+			id: this.generateLeafId(), type: 'split', direction: 'vertical',
+			children: [{
+				id: this.generateLeafId(), type: 'tabs',
+				children: [{ id: leafId, type: 'leaf', state: { type: 'empty', state: {} } }],
+			}],
+		};
+		layout.active = leafId;
+		delete layout.lastOpenFiles;
+		this.storage.workspaces[name] = { layout, lastSaved: Date.now(), metadata: {} };
+		this.logger.log(`Created empty workspace "${name}"`);
+		return true;
+	}
+
+	/**
+	 * The group names in use: the found ones while groups come from folders,
+	 * else the hand-made ones.
 	 */
 	getGroups(): string[] {
+		if (this.found) return this.found.map(g => g.key);
+		return this.getHandMadeGroups();
+	}
+
+	/**
+	 * Get all unique hand-made group names (alphabetically sorted)
+	 * Includes groups from groupOrder that may be empty (no workspaces assigned)
+	 */
+	getHandMadeGroups(): string[] {
 		const groups = new Set<string>();
 
 		// Add groups that have workspaces assigned
 		for (const name of this.getWorkspaceNames()) {
-			const group = this.getWorkspaceGroup(name);
+			const group = this.getWorkspace(name)?.metadata?.group || null;
 			if (group) {
 				groups.add(group);
 			}
@@ -264,6 +399,7 @@ export class WorkspaceManager {
 	 */
 	getGroupsOrdered(useManualOrder: boolean): string[] {
 		const groups = this.getGroups(); // Get alphabetically sorted groups
+		if (this.found) return groups; // Found groups come in folder order
 
 		if (!useManualOrder) {
 			return groups;
@@ -302,7 +438,7 @@ export class WorkspaceManager {
 		// Include '\x00nogroup' in the ordering
 		const allGroups = [...namedGroups];
 
-		if (!useManualOrder) {
+		if (!useManualOrder || this.found) {
 			// Default: "No Group" at the end
 			allGroups.push('\x00nogroup');
 			return allGroups;
@@ -411,6 +547,7 @@ export class WorkspaceManager {
 	 */
 	renameGroup(oldName: string, newName: string): boolean {
 		if (!oldName || !newName || oldName === newName) return false;
+		if (this.found) return false; // Found groups are named by their folders
 
 		// Refuse to rename onto an existing group: the move below would merge
 		// the two and overwrite the target's styling with no way back.
@@ -469,7 +606,7 @@ export class WorkspaceManager {
 	 * orphaned style data.
 	 */
 	deleteGroup(groupName: string): void {
-		if (!groupName || groupName === '\x00nogroup') return;
+		if (!groupName || groupName === '\x00nogroup' || this.found) return;
 
 		// Move every workspace in this group back to ungrouped
 		for (const workspaceName of this.getWorkspacesByGroup(groupName)) {
@@ -502,12 +639,14 @@ export class WorkspaceManager {
 	 * only truly dead residue is removed. Returns the count of entries removed.
 	 */
 	pruneOrphanedGroupData(): number {
-		const valid = new Set(this.getGroups());
+		// Hand-made data only: what is saved against a found group's key
+		// belongs to the other mode and must survive either way.
+		const valid = new Set(this.getHandMadeGroups());
 		let removed = 0;
 
 		for (const map of this.groupStyleMaps()) {
 			for (const key of Object.keys(map)) {
-				if (key === '\x00nogroup') continue;
+				if (key === '\x00nogroup' || isFoundKey(key)) continue;
 				if (!valid.has(key)) {
 					delete map[key];
 					removed++;
@@ -532,7 +671,7 @@ export class WorkspaceManager {
 		// and names of deleted workspaces inside the surviving ones.
 		if (this.storage.workspaceOrder) {
 			for (const key of Object.keys(this.storage.workspaceOrder)) {
-				if (key !== this.getOrderKey(null) && !valid.has(key)) {
+				if (key !== this.getOrderKey(null) && !isFoundKey(key) && !valid.has(key)) {
 					delete this.storage.workspaceOrder[key];
 					removed++;
 				}
@@ -664,6 +803,7 @@ export class WorkspaceManager {
 	 * Move group to a specific position relative to another group
 	 */
 	moveGroupRelativeTo(groupName: string, targetGroup: string, position: 'before' | 'after'): void {
+		if (this.found) return; // Found groups are ordered by their folders
 		// Get current order (or initialize from alphabetical)
 		let order = this.getGroupOrder();
 		if (order.length === 0) {
