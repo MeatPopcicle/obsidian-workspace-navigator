@@ -621,23 +621,32 @@ var WorkspaceNavigatorSettingTab = class extends import_obsidian4.PluginSettingT
     const renderFolders = () => {
       folderList.empty();
       const all = findGroups(plugin.topFolders(), []);
-      const byKey = new Map(all.map((g) => [g.key, g]));
       const out = new Set(s.foldersLeftOut);
       if (all.length === 0) {
         folderList.createEl("p", { cls: "wn-set-desc", text: "No numbered folders at the top of this vault." });
         return;
       }
       folderList.createEl("p", { cls: "wn-set-desc", text: "Folders to use. A folder switched off, and everything in it, is left out of the list." });
+      const toggle = (g) => stSwitchLabeled(g.label, !out.has(g.path), async (v) => {
+        s.foldersLeftOut = v ? s.foldersLeftOut.filter((p) => p !== g.path) : [...s.foldersLeftOut.filter((p) => p !== g.path), g.path];
+        applyFound();
+        await save();
+        renderFolders();
+      });
+      const cards = folderList.createDiv({ cls: "wn-set-fgroups" });
       for (const g of all) {
-        const parent = g.parent ? byKey.get(g.parent) : void 0;
-        if (parent && out.has(parent.path))
+        if (g.parent)
           continue;
-        folderList.appendChild(stSwitchLabeled(parent ? `${parent.label} / ${g.label}` : g.label, !out.has(g.path), async (v) => {
-          s.foldersLeftOut = v ? s.foldersLeftOut.filter((p) => p !== g.path) : [...s.foldersLeftOut.filter((p) => p !== g.path), g.path];
-          applyFound();
-          await save();
-          renderFolders();
-        }));
+        const card = cards.createDiv({ cls: "wn-set-fgroup" });
+        const head = card.createDiv({ cls: "wn-set-fgroup-head" });
+        head.appendChild(toggle(g));
+        const subs = all.filter((sub) => sub.parent === g.key);
+        if (subs.length === 0)
+          continue;
+        const body = card.createDiv({ cls: "wn-set-fgroup-subs" });
+        for (const sub of subs)
+          body.appendChild(toggle(sub));
+        stDependents([body], !out.has(g.path));
       }
     };
     renderFolders();

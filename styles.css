@@ -2478,3 +2478,32 @@ body.wn-hide-guides .wn-sidebar-file-item::before {
 .wn-set-folders {
 	gap: var(--size-4-2);
 }
+
+/* Settings: the found folders, drawn as groups with their subgroups inside. */
+.wn-set-fgroups {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+	gap: var(--size-4-2);
+	align-items: start;
+}
+
+.wn-set-fgroup {
+	min-width: 0;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	background-color: var(--background-secondary);
+	overflow: hidden;
+}
+
+.wn-set-fgroup-head {
+	padding: var(--size-4-2) var(--size-4-3);
+	font-weight: var(--font-semibold);
+}
+
+.wn-set-fgroup-subs {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-1);
+	padding: var(--size-4-2) var(--size-4-3) var(--size-4-2) var(--size-4-6);
+	border-top: 1px solid var(--background-modifier-border);
+}
